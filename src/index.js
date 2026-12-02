@@ -12,7 +12,13 @@ import makeWASocket, {
   fetchLatestBaileysVersion,
   downloadMediaMessage,
   getContentType,
+  Browsers,
 } from '@whiskeysockets/baileys';
+
+// Fallback WA Web version (checked 2026-12-02). Used ONLY if the live fetch
+// fails (e.g. Termux network hiccup) — an undefined/old version makes
+// WhatsApp reject the login with 401 before any QR/code appears.
+const FALLBACK_VERSION = [2, 3000, 1056491763];
 import { getReply, aiMode, transcribeVoiceNote } from './ai.js';
 
 const AUTH_DIR = process.env.AUTH_DIR || 'auth_info';
@@ -51,12 +57,18 @@ function extractText(msg) {
 
 async function start() {
   const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
-  const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
+  let version = FALLBACK_VERSION;
+  try {
+    ({ version } = await fetchLatestBaileysVersion());
+  } catch (e) {
+    log(`WA version fetch failed (${e.message}) — fallback version ${FALLBACK_VERSION.join('.')} use ho raha hai`);
+  }
+  log(`WA version: ${version.join('.')} | registered: ${!!state.creds.registered}`);
   const sock = makeWASocket({
     version,
     auth: state,
     logger,
-    browser: ['Nomi WA Agent', 'Chrome', '1.0.0'],
+    browser: Browsers.ubuntu('Chrome'),
     syncFullHistory: false,
   });
   sock.ev.on('creds.update', saveCreds);
@@ -65,40 +77,43 @@ async function start() {
 
   sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
     if (qr) {
-      // Pairing-code linking: when a number is configured, exchange the QR
-      // event for a pairing code instead of printing a QR (socket is live now,
-      // which is the reliable moment to request the code).
-      if (PAIRING_NUMBER && !state.creds.registered) {
-        if (!pairingRequested) {
-          pairingRequested = true;
-          try {
-            const code = await sock.requestPairingCode(PAIRING_NUMBER);
-            log(`PAIRING CODE for ${PAIRING_NUMBER}: ${code}  -> WhatsApp > Linked Devices > Link with phone number instead`);
-          } catch (e) {
-            pairingRequested = false;
-            log('Pairing code request failed:', e.message);
-          }
+      // Hamesha QR print karo (fallback option), aur agar pairing number set
+      // hai to sath me pairing code bhi mango — jo asan ho, user wo use kare.
+      console.log('\nScan this QR: WhatsApp > Settings > Linked Devices > Link a Device\n');
+      qrcode.generate(qr, { small: true });
+      if (PAIRING_NUMBER && !state.creds.registered && !pairingRequested) {
+        pairingRequested = true;
+        try {
+          const code = await sock.requestPairingCode(PAIRING_NUMBER);
+          log(`PAIRING CODE for ${PAIRING_NUMBER}: ${code}  -> WhatsApp > Linked Devices > Link with phone number instead`);
+        } catch (e) {
+          pairingRequested = false; // next QR refresh par dobara try hoga
+          log('Pairing code request failed (next QR par retry hoga):', e.message);
         }
-      } else {
-        console.log('\nScan this QR: WhatsApp > Settings > Linked Devices > Link a Device\n');
-        qrcode.generate(qr, { small: true });
       }
     }
     if (connection === 'open') log(`CONNECTED as ${digits(sock.user?.id || '')} | AI mode: ${aiMode()} | allowlist: ${ALLOWLIST.length ? ALLOWLIST.join(',') : '(open — sab ko jawab)'}`);
     if (connection === 'close') {
       const code = lastDisconnect?.error?.output?.statusCode;
       const loggedOut = code === DisconnectReason.loggedOut;
-      if (loggedOut && !state.creds.registered && freshRetries < 2) {
+      if (loggedOut && !state.creds.registered && freshRetries < 5) {
         // Stale/partial auth_info from a failed first link — WhatsApp rejects
-        // it with 401. Clean it and retry fresh automatically (max 2 times).
+        // it with 401. Clean it and retry fresh automatically (backoff).
         freshRetries++;
-        log(`Connection closed (code ${code}) — purana adhura auth_info saaf karke fresh try #${freshRetries}…`);
+        const wait = freshRetries * 3000;
+        log(`Connection closed (code ${code}) — purana adhura auth_info saaf karke ${wait / 1000}s me fresh try #${freshRetries}…`);
         try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); } catch {}
-        setTimeout(() => start().catch((e) => log('Retry failed:', e.message)), 2000);
+        setTimeout(() => start().catch((e) => log('Retry failed:', e.message)), wait);
         return;
       }
-      log(`Connection closed (code ${code})${loggedOut ? ' — logged out, delete AUTH_DIR and link again' : ' — reconnecting…'}`);
-      if (!loggedOut) start().catch((e) => log('Reconnect failed:', e.message));
+      if (loggedOut) {
+        // Registered session invalidated, ya fresh retries khatm — khamosh
+        // latakne ke bajaye saaf message de kar band ho jao.
+        log(`Connection closed (code ${code}) — LOGGED OUT. Ab ye process band ho raha hai: rm -rf ${AUTH_DIR} karke npm start dobara chalayein.`);
+        process.exit(1);
+      }
+      log(`Connection closed (code ${code}) — reconnecting…`);
+      start().catch((e) => log('Reconnect failed:', e.message));
     }
   });
 
