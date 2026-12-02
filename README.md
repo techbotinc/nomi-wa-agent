@@ -36,12 +36,17 @@ answer nahi hotin. Jhoot nahi bolenge: jo test hua hai wahi neeche likha hai.
 ```bash
 pkg update && pkg install nodejs git ffmpeg
 termux-wake-lock            # Android ko bot band karne se roke
-git clone <is project ka folder copy karein> nomi-wa-agent
+# libsignal git se ssh:// par aata hai — Termux me use https par mor dein:
+git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+git clone https://github.com/techbotinc/nomi-wa-agent.git
 cd nomi-wa-agent
-npm install
+npm install                 # .npmrc me allow-git=all pehle se hai (npm 12 ka EALLOWGIT fix)
 cp .env.example .env        # is me apni values bharein (nano .env)
 npm start
 ```
+
+Agar `npm install` par phir bhi `EALLOWGIT` aaye (purana clone), to ye chalayein:
+`npm install --allow-git=all`
 
 Phir terminal me QR aayega: WhatsApp → Settings → Linked Devices → Link a Device.
 Pairing code chahiye to `.env` me `PAIRING_NUMBER=923xxxxxxxxx` likhein, QR ki
