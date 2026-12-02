@@ -20,7 +20,7 @@ import makeWASocket, {
 // WhatsApp reject the login with 401 before any QR/code appears.
 const FALLBACK_VERSION = [2, 3000, 1056491763];
 import { getReply, aiMode, transcribeVoiceNote } from './ai.js';
-import { state as app, initState, addLog } from './state.js';
+import { state as app, initState, addLog, senderDigits } from './state.js';
 import { startDashboard } from './dashboard.js';
 
 // Runtime settings (allowlist, instructions, model, rejectCalls, replyGroups)
@@ -42,12 +42,28 @@ const log = (...a) => {
   console.log(line);
 };
 
-function allowed(jid) {
+// LID -> asal number ki seekhi hui mapping (lidmap.json me save hoti hai,
+// restart ke baad bhi rehti hai). Sources: message ke senderPn,
+// contacts.upsert/update events, chats.phoneNumberShare event.
+const LIDMAP_FILE = path.join(process.cwd(), 'lidmap.json');
+const lidMap = new Map();
+try {
+  const raw = JSON.parse(fs.readFileSync(LIDMAP_FILE, 'utf8'));
+  for (const [k, v] of Object.entries(raw)) lidMap.set(k, v);
+} catch { /* pehli dafa — khali map */ }
+function learnLid(lidDigits, pnDigits) {
+  if (!lidDigits || !pnDigits || lidDigits === pnDigits) return;
+  if (lidMap.get(lidDigits) === pnDigits) return;
+  lidMap.set(lidDigits, pnDigits);
+  try { fs.writeFileSync(LIDMAP_FILE, JSON.stringify(Object.fromEntries(lidMap), null, 1)); } catch { /* ignore */ }
+}
+
+function allowedDigits(d) {
   const list = app.settings.allowlist;
   if (!list.length) return true; // no allowlist set = reply to everyone (test carefully!)
-  return list.includes(digits(jid));
+  return list.includes(d);
 }
-const isOwner = (jid) => OWNER && digits(jid) === OWNER;
+const isOwnerDigits = (d) => OWNER && d === OWNER;
 
 function extractText(msg) {
   const m = msg.message || {};
@@ -166,6 +182,17 @@ async function start() {
     }
   });
 
+  // LID -> number mapping contacts se bhi seekho (jid + lid dono milein to)
+  const learnFromContacts = (contacts) => {
+    for (const c of contacts || []) {
+      if (c.lid && c.jid) learnLid(digits(c.lid), digits(c.jid));
+      else if (c.id?.endsWith('@lid') && c.jid) learnLid(digits(c.id), digits(c.jid));
+    }
+  };
+  sock.ev.on('contacts.upsert', learnFromContacts);
+  sock.ev.on('contacts.update', learnFromContacts);
+  sock.ev.on('chats.phoneNumberShare', ({ lid, jid }) => learnLid(digits(lid), digits(jid)));
+
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     if (type !== 'notify') return;
     for (const msg of messages) {
@@ -174,11 +201,16 @@ async function start() {
         if (msg.key.fromMe) continue;
         if (jid === 'status@broadcast') continue;
         if (jid.endsWith('@g.us') && !app.settings.replyGroups) continue;
-        // Kuch contacts naye WhatsApp par @lid (gumnam id) se aate hain —
-        // un ka asal number remoteJidAlt me hota hai. Allowlist/owner ka
-        // check asal number par karo, jawab asal jid par hi jayega.
-        const checkJid = jid.endsWith('@lid') && msg.key.remoteJidAlt ? msg.key.remoteJidAlt : jid;
-        if (!allowed(checkJid)) { log(`IGNORED (not in ALLOWLIST) from=${digits(checkJid)}`); continue; }
+        // Kuch contacts naye WhatsApp par @lid (gumnam 15-digit id) se aate
+        // hain — asal number msg.key.senderPn / participantPn me hota hai
+        // (Baileys 6.7.24), warna seekhi hui lidMap se milta hai. Allowlist
+        // aur owner ka check ASAL number par hota hai; jawab asal jid par.
+        if (jid.endsWith('@lid') && msg.key.senderPn) learnLid(digits(jid), digits(msg.key.senderPn));
+        if (jid.endsWith('@g.us') && msg.key.participant?.endsWith('@lid') && msg.key.participantPn) {
+          learnLid(digits(msg.key.participant), digits(msg.key.participantPn));
+        }
+        const fromDigits = senderDigits(msg, lidMap);
+        if (!allowedDigits(fromDigits)) { log(`IGNORED (not in ALLOWLIST) from=${fromDigits}${msg.pushName ? ` name=${msg.pushName}` : ''}`); continue; }
         app.counters.messagesReceived++;
 
         const kind = getContentType(msg.message || {});
@@ -189,7 +221,7 @@ async function start() {
           fs.mkdirSync('downloads', { recursive: true });
           const file = path.join('downloads', `voice-${Date.now()}.ogg`);
           fs.writeFileSync(file, buf);
-          log(`VOICE NOTE from=${digits(jid)} saved=${file} bytes=${buf.length}`);
+          log(`VOICE NOTE from=${fromDigits} saved=${file} bytes=${buf.length}`);
           const transcript = await transcribeVoiceNote(buf);
           if (transcript) {
             log(`VOICE TRANSCRIPT: ${transcript}`);
@@ -205,10 +237,10 @@ async function start() {
 
         const text = extractText(msg);
         if (!text) continue;
-        log(`MSG from=${digits(jid)}: ${text.slice(0, 120)}`);
+        log(`MSG from=${fromDigits}: ${text.slice(0, 120)}`);
 
         // Owner commands
-        if (isOwner(checkJid)) {
+        if (isOwnerDigits(fromDigits)) {
           if (text === '!pause') { app.paused = true; await sock.sendMessage(jid, { text: 'Agent PAUSED. !resume se chalu karein.' }); continue; }
           if (text === '!resume') { app.paused = false; await sock.sendMessage(jid, { text: 'Agent RESUMED.' }); continue; }
           if (text === '!status') {
@@ -222,7 +254,7 @@ async function start() {
         const reply = await getReply(text);
         await sock.sendMessage(jid, { text: reply });
         app.counters.repliesSent++;
-        log(`REPLY to=${digits(jid)}: ${reply.slice(0, 120)}`);
+        log(`REPLY to=${fromDigits}: ${reply.slice(0, 120)}`);
       } catch (e) {
         log('Message handling error:', e.message);
       }

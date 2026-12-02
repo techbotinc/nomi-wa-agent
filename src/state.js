@@ -8,7 +8,29 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const SETTINGS_FILE = path.join(ROOT, 'settings.json');
+// Bhejane wale ka ASAL phone number (digits) nikalo — LID masle ka hal.
+// Naye WhatsApp par kuch log @lid (gumnam 15-digit id) se aate hain; un ka
+// asal number Baileys 6.7.24 me msg.key.senderPn (1:1) ya
+// msg.key.participantPn (group) me aata hai. Wo bhi na mile to seekhi hui
+// lidMap (contacts / phoneNumberShare events se) dekho.
+export function senderDigits(msg, lidMap = new Map()) {
+  const key = msg?.key || {};
+  const jid = key.remoteJid || '';
+  const d = (v) => String(v ?? '').replace(/\D/g, '');
+  if (jid.endsWith('@g.us')) {
+    if (key.participantPn) return d(key.participantPn);
+    const p = key.participant || '';
+    if (p.endsWith('@lid')) return lidMap.get(d(p)) || d(p);
+    return d(p) || d(jid);
+  }
+  if (jid.endsWith('@lid')) {
+    if (key.senderPn) return d(key.senderPn);
+    return lidMap.get(d(jid)) || d(jid);
+  }
+  return d(jid);
+}
+
+const SETTINGS_FILE = path.join(ROOT, 'settings.json');
 
 // Ek number ko international format (sirf digits, country code ke sath)
 // me normalize karo. Pakistani local formats jo aam tor par likhe jate hain:
