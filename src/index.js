@@ -79,40 +79,29 @@ async function start() {
   });
   sock.ev.on('creds.update', saveCreds);
 
-  // Is socket ki zindagi ke liye flag — band hotay hi pairing retry ruk jaye.
-  let closed = false;
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-  // Pairing code: QR event ka intezar NA karein. Baileys ka requestPairingCode
-  // tab tak 'Connection Closed' deta hai jab tak socket tayyar na ho, is liye
-  // socket tayyar hotay hi foran (retry ke sath) mango — QR aane se pehle bhi
-  // code mil sakta hai, aur 401/408 par band honay se pehle bhi. QR mode me
-  // (PAIRING_NUMBER khali) ye kuch nahi karta — wahan sirf QR chalta hai.
-  async function requestPairingCodeWithRetry() {
-    if (!PAIRING_NUMBER || state.creds.registered) return;
-    log(`Pairing mode: ${PAIRING_NUMBER} ke liye code mang rahe hain…`);
-    for (let i = 0; i < 12 && !closed; i++) {
-      try {
-        const code = await sock.requestPairingCode(PAIRING_NUMBER);
-        log(`PAIRING CODE for ${PAIRING_NUMBER}: ${code}  -> WhatsApp > Linked Devices > Link a device > Link with phone number instead (code foran dalen, jaldi expire hota hai)`);
-        return;
-      } catch (e) {
-        if (closed) return;
-        await sleep(1500);
-      }
-    }
-    if (!closed) log('Pairing code nahi mil saka — internet check karke npm start dobara chalayein.');
-  }
-  requestPairingCodeWithRetry();
+  // Pairing code SIRF QR event par mango. Test se sabit (2026-12-02):
+  // socket bante hi foran requestPairingCode karne se server ~1-2s me
+  // 401 de kar connection band kar deta hai — code bekaar ho jata hai.
+  // QR event ka matlab hai socket ka pairing flow tayyar hai; wahan code
+  // mangne se connection khula rehta hai aur code asal me kaam karta hai.
+  let pairingRequested = false;
 
   sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
-    if (qr && !PAIRING_NUMBER) {
-      // Sirf QR mode me QR print karo. Pairing mode me QR dikhana confusion
-      // hai (usi phone par scan bhi nahi ho sakta) aur server par QR-flow
-      // aur code-flow aapas me takra sakte hain. Bara QR (default) — chhota
-      // wala Termux/phone screen par mushkil se scan hota tha.
+    if (qr) {
+      // QR hamesha print karo (fallback: dusri screen se scan ho sakta hai),
+      // aur pairing number set ho to sath me code bhi — jo asan ho.
       console.log('\nScan this QR: WhatsApp > Settings > Linked Devices > Link a Device\n');
       qrcode.generate(qr);
+      if (PAIRING_NUMBER && !state.creds.registered && !pairingRequested) {
+        pairingRequested = true;
+        try {
+          const code = await sock.requestPairingCode(PAIRING_NUMBER);
+          log(`PAIRING CODE for ${PAIRING_NUMBER}: ${code}  -> WhatsApp > Linked Devices > Link a device > Link with phone number instead (code foran dalen, jaldi expire hota hai)`);
+        } catch (e) {
+          pairingRequested = false; // next QR refresh par dobara try hoga
+          log('Pairing code request failed (next QR par retry hoga):', e.message);
+        }
+      }
     }
     if (connection === 'open') {
       reconnectAttempts = 0;
@@ -121,14 +110,15 @@ async function start() {
       log(`CONNECTED as ${app.number} | AI mode: ${aiMode()} | allowlist: ${app.settings.allowlist.length ? app.settings.allowlist.join(',') : '(open — sab ko jawab)'}`);
     }
     if (connection === 'close') {
-      closed = true;
       app.status = 'disconnected';
       app.number = '';
       const code = lastDisconnect?.error?.output?.statusCode;
       const loggedOut = code === DisconnectReason.loggedOut;
-      if (loggedOut && !state.creds.registered && freshRetries < 5) {
+      if (loggedOut && !state.creds.registered && freshRetries < 1) {
         // Stale/partial auth_info from a failed first link — WhatsApp rejects
-        // it with 401. Clean it and retry fresh automatically (backoff).
+        // it with 401. Ek dafa khud saaf karke fresh try; baar baar saaf
+        // karne se pairing code har dafa badal jata hai aur user jo code
+        // dalta hai wo purana ho jata hai — is liye sirf 1 auto-retry.
         freshRetries++;
         const wait = freshRetries * 3000;
         log(`Connection closed (code ${code}) — purana adhura auth_info saaf karke ${wait / 1000}s me fresh try #${freshRetries}…`);
