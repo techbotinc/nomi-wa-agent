@@ -222,7 +222,7 @@ $('pauseBtn').onclick = async () => {
 
 $('saveBtn').onclick = async () => {
   try {
-    await api('/api/settings', {
+    const saved = await api('/api/settings', {
       method: 'POST',
       body: JSON.stringify({
         allowlist: $('allowlist').value,
@@ -232,8 +232,13 @@ $('saveBtn').onclick = async () => {
         replyGroups: $('replyGroups').checked,
       }),
     });
+    // Save ke baad form ko SERVER ki asal saved values se dobara bharo —
+    // taake user ko wahi dikhe jo save hua (numbers international format
+    // me normalize ho kar wapas aate hain), andaza nahi lagana padta.
+    await loadSettings();
     await refreshStatus();
-    toast('Settings save + live apply ho gayi');
+    const n = (saved.allowlist || []).length;
+    toast('Settings save ho gayi — Allowlist: ' + n + ' number');
   } catch (e) { toast(e.message, true); }
 };
 

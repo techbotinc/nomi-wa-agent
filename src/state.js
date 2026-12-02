@@ -10,11 +10,36 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SETTINGS_FILE = path.join(ROOT, 'settings.json');
 
-export const parseNumberList = (v) =>
-  (Array.isArray(v) ? v.join(',') : String(v ?? ''))
-    .split(/[\s,]+/)
-    .map((s) => s.replace(/\D/g, ''))
-    .filter(Boolean);
+// Ek number ko international format (sirf digits, country code ke sath)
+// me normalize karo. Pakistani local formats jo aam tor par likhe jate hain:
+//   "0311 0907679" / "0311-0907679" -> 923110907679  (0 ki jagah CC)
+//   "3110907679"                     -> 923110907679  (CC prefix)
+//   "+92 311 0907679"                -> 923110907679  (spaces/+ hata kar)
+// Baghair is normalization ke dashboard me 03 wala number kabhi match nahi
+// hota, kyunke WhatsApp se aane wala number hamesha 92 wale format me hota
+// hai — yahi asal bug tha (pehla 92 wala number chalta tha, baqi nahi).
+const DEFAULT_CC = () => (process.env.DEFAULT_COUNTRY_CODE || '92').replace(/\D/g, '');
+export function normalizeNumber(v) {
+  let d = String(v ?? '').replace(/\D/g, '');
+  if (!d) return '';
+  const cc = DEFAULT_CC();
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.startsWith('0')) d = cc + d.slice(1);
+  else if (!d.startsWith(cc) && d.length <= 10) d = cc + d;
+  return d;
+}
+
+export const parseNumberList = (v) => {
+  const raw = Array.isArray(v) ? v.join('\n') : String(v ?? '');
+  // Sirf comma / semicolon / newline par todo — number ke ANDAR ke spaces
+  // (masalan "92 311 0907679") ko token alag nahi karna, digits nikal kar
+  // normalize karna hai.
+  const out = raw
+    .split(/[,;\n\r]+/)
+    .map((s) => normalizeNumber(s))
+    .filter((d) => d.length >= 7);
+  return [...new Set(out)];
+}
 
 const envBool = (v, dflt) => (v == null || v === '' ? dflt : String(v).toLowerCase() !== 'false');
 

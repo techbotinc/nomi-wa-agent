@@ -174,7 +174,11 @@ async function start() {
         if (msg.key.fromMe) continue;
         if (jid === 'status@broadcast') continue;
         if (jid.endsWith('@g.us') && !app.settings.replyGroups) continue;
-        if (!allowed(jid)) { log(`IGNORED (not in ALLOWLIST) from=${digits(jid)}`); continue; }
+        // Kuch contacts naye WhatsApp par @lid (gumnam id) se aate hain —
+        // un ka asal number remoteJidAlt me hota hai. Allowlist/owner ka
+        // check asal number par karo, jawab asal jid par hi jayega.
+        const checkJid = jid.endsWith('@lid') && msg.key.remoteJidAlt ? msg.key.remoteJidAlt : jid;
+        if (!allowed(checkJid)) { log(`IGNORED (not in ALLOWLIST) from=${digits(checkJid)}`); continue; }
         app.counters.messagesReceived++;
 
         const kind = getContentType(msg.message || {});
@@ -204,7 +208,7 @@ async function start() {
         log(`MSG from=${digits(jid)}: ${text.slice(0, 120)}`);
 
         // Owner commands
-        if (isOwner(jid)) {
+        if (isOwner(checkJid)) {
           if (text === '!pause') { app.paused = true; await sock.sendMessage(jid, { text: 'Agent PAUSED. !resume se chalu karein.' }); continue; }
           if (text === '!resume') { app.paused = false; await sock.sendMessage(jid, { text: 'Agent RESUMED.' }); continue; }
           if (text === '!status') {
