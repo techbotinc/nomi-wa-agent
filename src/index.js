@@ -27,6 +27,8 @@ const REJECT_CALLS = (process.env.REJECT_CALLS || 'true').toLowerCase() !== 'fal
 const REPLY_GROUPS = (process.env.REPLY_GROUPS || 'false').toLowerCase() === 'true';
 
 let paused = false;
+let pairingRequested = false;
+let freshRetries = 0;
 const logger = pino({ level: 'silent' }); // keep terminal clean; we log ourselves
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
@@ -59,28 +61,42 @@ async function start() {
   });
   sock.ev.on('creds.update', saveCreds);
 
-  // Pairing-code linking (alternative to QR) when a number is configured
-  // and this session is not registered yet.
-  if (PAIRING_NUMBER && !state.creds.registered) {
-    setTimeout(async () => {
-      try {
-        const code = await sock.requestPairingCode(PAIRING_NUMBER);
-        log(`PAIRING CODE for ${PAIRING_NUMBER}: ${code}  -> WhatsApp > Linked Devices > Link with phone number`);
-      } catch (e) {
-        log('Pairing code request failed:', e.message);
-      }
-    }, 3000);
-  }
+  pairingRequested = false;
 
-  sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
+  sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
     if (qr) {
-      console.log('\nScan this QR: WhatsApp > Settings > Linked Devices > Link a Device\n');
-      qrcode.generate(qr, { small: true });
+      // Pairing-code linking: when a number is configured, exchange the QR
+      // event for a pairing code instead of printing a QR (socket is live now,
+      // which is the reliable moment to request the code).
+      if (PAIRING_NUMBER && !state.creds.registered) {
+        if (!pairingRequested) {
+          pairingRequested = true;
+          try {
+            const code = await sock.requestPairingCode(PAIRING_NUMBER);
+            log(`PAIRING CODE for ${PAIRING_NUMBER}: ${code}  -> WhatsApp > Linked Devices > Link with phone number instead`);
+          } catch (e) {
+            pairingRequested = false;
+            log('Pairing code request failed:', e.message);
+          }
+        }
+      } else {
+        console.log('\nScan this QR: WhatsApp > Settings > Linked Devices > Link a Device\n');
+        qrcode.generate(qr, { small: true });
+      }
     }
     if (connection === 'open') log(`CONNECTED as ${digits(sock.user?.id || '')} | AI mode: ${aiMode()} | allowlist: ${ALLOWLIST.length ? ALLOWLIST.join(',') : '(open — sab ko jawab)'}`);
     if (connection === 'close') {
       const code = lastDisconnect?.error?.output?.statusCode;
       const loggedOut = code === DisconnectReason.loggedOut;
+      if (loggedOut && !state.creds.registered && freshRetries < 2) {
+        // Stale/partial auth_info from a failed first link — WhatsApp rejects
+        // it with 401. Clean it and retry fresh automatically (max 2 times).
+        freshRetries++;
+        log(`Connection closed (code ${code}) — purana adhura auth_info saaf karke fresh try #${freshRetries}…`);
+        try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); } catch {}
+        setTimeout(() => start().catch((e) => log('Retry failed:', e.message)), 2000);
+        return;
+      }
       log(`Connection closed (code ${code})${loggedOut ? ' — logged out, delete AUTH_DIR and link again' : ' — reconnecting…'}`);
       if (!loggedOut) start().catch((e) => log('Reconnect failed:', e.message));
     }
