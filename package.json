@@ -1,0 +1,20 @@
+{
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.18",
+    "dotenv": "^16.4.5",
+    "pino": "^9.0.0",
+    "qrcode-terminal": "^0.12.0"
+  },
+  "description": "Own Wapzen-style WhatsApp chat agent prototype built on Baileys (linked-device protocol). Original code, not affiliated with Wapzen, WhatsApp or Meta.",
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "src/index.js",
+  "name": "nomi-wa-agent",
+  "scripts": {
+    "check": "node --check src/index.js && node --check src/ai.js",
+    "start": "node src/index.js"
+  },
+  "type": "module",
+  "version": "0.1.0"
+}
