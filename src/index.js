@@ -19,7 +19,7 @@ import makeWASocket, {
 // fails (e.g. Termux network hiccup) — an undefined/old version makes
 // WhatsApp reject the login with 401 before any QR/code appears.
 const FALLBACK_VERSION = [2, 3000, 1056491763];
-import { getReply, aiMode, transcribeVoiceNote } from './ai.js';
+import { getReply, aiMode, transcribeVoiceNote, describeImage } from './ai.js';
 import { state as app, initState, addLog, senderDigits } from './state.js';
 import { startDashboard } from './dashboard.js';
 
@@ -193,7 +193,87 @@ async function start() {
   sock.ev.on('contacts.update', learnFromContacts);
   sock.ev.on('chats.phoneNumberShare', ({ lid, jid }) => learnLid(digits(lid), digits(jid)));
 
+  // --- Personal-agent mode: 2-minute rule ---------------------------------
+  // Paigham aane par agent FORAN jawab nahi deta. Har chat ki apni queue +
+  // timer hai (default 120s, dashboard/.env se badal sakta hai):
+  //  - Nouman khud is doran jawab de de (fromMe message) -> queue cancel,
+  //    agent chup rehta hai.
+  //  - Waqt pura ho jaye -> queue ke tamam paigham (text + tasveer ki
+  //    tafseel + voice note ka transcript) mila kar EK jawab Nouman ki
+  //    taraf se (BEHALF_FRAMING ke sath) jata hai.
+  const pending = new Map(); // jid -> { items: [], timer, createdAt }
+  const greeted = new Set(); // jin chats me taaruf ho chuka (is run me)
+
+  function cancelPending(jid, reason) {
+    const q = pending.get(jid);
+    if (!q) return;
+    clearTimeout(q.timer);
+    pending.delete(jid);
+    log(`AUTO-REPLY CANCELLED for ${digits(jid)} — ${reason}`);
+  }
+
+  async function firePending(jid) {
+    const q = pending.get(jid);
+    if (!q) return;
+    pending.delete(jid);
+    if (app.paused) { log(`AUTO-REPLY DROPPED for ${digits(jid)} — agent paused hai`); return; }
+    try {
+      const segments = [];
+      for (const item of q.items) {
+        if (item.type === 'text') {
+          segments.push(item.text);
+        } else if (item.type === 'voice') {
+          const buf = fs.readFileSync(item.file);
+          const transcript = await transcribeVoiceNote(buf);
+          if (transcript) { log(`VOICE TRANSCRIPT: ${transcript}`); segments.push(`[Voice note] ${transcript}`); }
+          else segments.push('[Voice note aaya hai lekin agent use sun nahi saka — Nouman khud sun le ga]');
+        } else if (item.type === 'image') {
+          const buf = fs.readFileSync(item.file);
+          const desc = await describeImage(buf, item.mime, item.caption || '');
+          if (desc) { log(`IMAGE DESC: ${desc.slice(0, 160)}`); segments.push(`[Tasveer bheji gayi hai — us ki tafseel] ${desc}${item.caption ? ` (caption: ${item.caption})` : ''}`); }
+          else segments.push('[Ek tasveer bheji gayi hai lekin agent use khol nahi saka — Nouman khud dekhe ga]');
+        }
+      }
+      const combined = segments.join('\n');
+      if (!combined.trim()) return;
+      const firstContact = !greeted.has(jid);
+      await sock.sendPresenceUpdate('composing', jid).catch(() => {});
+      const reply = await getReply(
+        `Saamne wale ne ye paigham bheje hain:\n${combined}`,
+        { onBehalf: true, firstContact },
+      );
+      greeted.add(jid);
+      await sock.sendMessage(jid, { text: reply });
+      app.counters.repliesSent++;
+      log(`BEHALF REPLY to=${digits(jid)}: ${reply.slice(0, 120)}`);
+    } catch (e) {
+      log('Auto-reply error:', e.message);
+    }
+  }
+
+  function enqueue(jid, item) {
+    const delay = app.settings.autoReplyDelaySeconds ?? 120;
+    let q = pending.get(jid);
+    if (!q) {
+      q = { items: [], createdAt: Date.now(), timer: null };
+      q.timer = setTimeout(() => { firePending(jid); }, delay * 1000);
+      pending.set(jid, q);
+      log(`AUTO-REPLY scheduled for ${digits(jid)} in ${delay}s (Nouman khud jawab de to cancel ho jayega)`);
+    }
+    q.items.push(item);
+  }
+
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    // Nouman ke apne bheje hue messages (fromMe) — kisi bhi upsert type me
+    // aayein, pending behalf jawab cancel kar do. Waqt ki pabandi: sirf wo
+    // fromMe jo queue banne ke baad ka ho (purani history sync cancel na kare).
+    for (const m of messages) {
+      const rj = m.key?.remoteJid || '';
+      const q = pending.get(rj);
+      if (m.key?.fromMe && q && Number(m.messageTimestamp || 0) * 1000 >= q.createdAt - 5000) {
+        cancelPending(rj, 'Nouman ne khud jawab de diya');
+      }
+    }
     if (type !== 'notify') return;
     for (const msg of messages) {
       try {
@@ -214,47 +294,45 @@ async function start() {
         app.counters.messagesReceived++;
 
         const kind = getContentType(msg.message || {});
+        const text = extractText(msg);
 
-        // Voice note / audio: download, save, transcribe if possible.
+        // Owner commands — ye FORAN amal hote hain, queue me nahi jate.
+        if (text && isOwnerDigits(fromDigits)) {
+          if (text === '!pause') { app.paused = true; await sock.sendMessage(jid, { text: 'Agent PAUSED. !resume se chalu karein.' }); continue; }
+          if (text === '!resume') { app.paused = false; await sock.sendMessage(jid, { text: 'Agent RESUMED.' }); continue; }
+          if (text === '!status') {
+            await sock.sendMessage(jid, { text: `Status: ${app.paused ? 'PAUSED' : 'ACTIVE'} | AI mode: ${aiMode()} | Allowlist: ${app.settings.allowlist.length || 'open'} | Auto-reply delay: ${app.settings.autoReplyDelaySeconds}s` });
+            continue;
+          }
+        }
+        if (app.paused) { log('  (paused — queue nahi hua)'); continue; }
+
+        // Voice note / audio: download + save abhi, samajhna fire ke waqt.
         if (kind === 'audioMessage') {
           const buf = await downloadMediaMessage(msg, 'buffer', {});
           fs.mkdirSync('downloads', { recursive: true });
           const file = path.join('downloads', `voice-${Date.now()}.ogg`);
           fs.writeFileSync(file, buf);
-          log(`VOICE NOTE from=${fromDigits} saved=${file} bytes=${buf.length}`);
-          const transcript = await transcribeVoiceNote(buf);
-          if (transcript) {
-            log(`VOICE TRANSCRIPT: ${transcript}`);
-            if (!app.paused) { await sock.sendMessage(jid, { text: await getReply(transcript) }); app.counters.repliesSent++; }
-          } else {
-            await sock.sendMessage(jid, {
-              text: '[STUB] Voice note mil gaya aur save ho gaya hai, lekin transcription abhi stub hai — is ke liye OPENAI_API_KEY (Whisper) .env me lagayein. Filhal text likh kar bhejein.',
-            });
-            app.counters.repliesSent++;
-          }
+          log(`VOICE NOTE from=${fromDigits} saved=${file} bytes=${buf.length} — queue me gaya`);
+          enqueue(jid, { type: 'voice', file });
           continue;
         }
 
-        const text = extractText(msg);
-        if (!text) continue;
-        log(`MSG from=${fromDigits}: ${text.slice(0, 120)}`);
-
-        // Owner commands
-        if (isOwnerDigits(fromDigits)) {
-          if (text === '!pause') { app.paused = true; await sock.sendMessage(jid, { text: 'Agent PAUSED. !resume se chalu karein.' }); continue; }
-          if (text === '!resume') { app.paused = false; await sock.sendMessage(jid, { text: 'Agent RESUMED.' }); continue; }
-          if (text === '!status') {
-            await sock.sendMessage(jid, { text: `Status: ${app.paused ? 'PAUSED' : 'ACTIVE'} | AI mode: ${aiMode()} | Allowlist: ${app.settings.allowlist.length || 'open'}` });
-            continue;
-          }
+        // Tasveer: download + save abhi, vision se samajhna fire ke waqt.
+        if (kind === 'imageMessage') {
+          const buf = await downloadMediaMessage(msg, 'buffer', {});
+          fs.mkdirSync('downloads', { recursive: true });
+          const file = path.join('downloads', `img-${Date.now()}.jpg`);
+          fs.writeFileSync(file, buf);
+          const mime = msg.message.imageMessage?.mimetype || 'image/jpeg';
+          log(`IMAGE from=${fromDigits} saved=${file} bytes=${buf.length} — queue me gaya`);
+          enqueue(jid, { type: 'image', file, mime, caption: text });
+          continue;
         }
-        if (app.paused) { log('  (paused — no reply)'); continue; }
 
-        await sock.sendPresenceUpdate('composing', jid).catch(() => {});
-        const reply = await getReply(text);
-        await sock.sendMessage(jid, { text: reply });
-        app.counters.repliesSent++;
-        log(`REPLY to=${fromDigits}: ${reply.slice(0, 120)}`);
+        if (!text) { log(`UNSUPPORTED kind=${kind} from=${fromDigits} — queue nahi hua`); continue; }
+        log(`MSG from=${fromDigits}: ${text.slice(0, 120)}`);
+        enqueue(jid, { type: 'text', text });
       } catch (e) {
         log('Message handling error:', e.message);
       }

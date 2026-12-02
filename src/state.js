@@ -76,7 +76,17 @@ function defaultsFromEnv() {
     geminiModel: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
     rejectCalls: envBool(process.env.REJECT_CALLS, true),
     replyGroups: envBool(process.env.REPLY_GROUPS, false),
+    // Personal-agent mode: itne seconds intezar karo — agar Nouman khud is
+    // doran jawab de de to agent chup rahe ga, warna us ki taraf se jawab
+    // de ga. 0 = foran jawab (purana behaviour).
+    autoReplyDelaySeconds: clampDelay(process.env.AUTO_REPLY_DELAY_SECONDS, 120),
   };
+}
+
+function clampDelay(v, dflt) {
+  const n = parseInt(v, 10);
+  if (Number.isNaN(n)) return dflt;
+  return Math.min(3600, Math.max(0, n));
 }
 
 function loadSettings() {
@@ -89,6 +99,7 @@ function loadSettings() {
       if (typeof raw.geminiModel === 'string' && raw.geminiModel) s.geminiModel = raw.geminiModel;
       if (raw.rejectCalls !== undefined) s.rejectCalls = !!raw.rejectCalls;
       if (raw.replyGroups !== undefined) s.replyGroups = !!raw.replyGroups;
+      if (raw.autoReplyDelaySeconds !== undefined) s.autoReplyDelaySeconds = clampDelay(raw.autoReplyDelaySeconds, s.autoReplyDelaySeconds);
     }
   } catch {
     // no settings.json yet (or unreadable) — .env defaults apply
@@ -117,6 +128,7 @@ export function updateSettings(patch) {
     s.geminiModel = String(patch.geminiModel).trim();
   if (patch.rejectCalls !== undefined) s.rejectCalls = !!patch.rejectCalls;
   if (patch.replyGroups !== undefined) s.replyGroups = !!patch.replyGroups;
+  if (patch.autoReplyDelaySeconds !== undefined) s.autoReplyDelaySeconds = clampDelay(patch.autoReplyDelaySeconds, s.autoReplyDelaySeconds);
   saveSettings();
   applySettingsToEnv(s);
   return s;

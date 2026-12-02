@@ -90,6 +90,8 @@
       <option value="gemini-3.5-flash">gemini-3.5-flash</option>
       <option value="gemini-flash-latest">gemini-flash-latest</option>
     </select>
+    <label for="delaySeconds">Auto-reply delay (seconds) — itni dair Nouman ke jawab ka intezar hoga</label>
+    <input type="number" id="delaySeconds" min="0" max="3600" step="10">
     <div class="switch-row">
       <span>Calls reject karein</span>
       <label class="switch"><input type="checkbox" id="rejectCalls"><span class="track"></span></label>
@@ -180,6 +182,7 @@ async function loadSettings() {
     $('model').add(new Option(s.geminiModel, s.geminiModel));
   }
   $('model').value = s.geminiModel;
+  $('delaySeconds').value = s.autoReplyDelaySeconds ?? 120;
   $('rejectCalls').checked = !!s.rejectCalls;
   $('replyGroups').checked = !!s.replyGroups;
 }
@@ -228,6 +231,7 @@ $('saveBtn').onclick = async () => {
         allowlist: $('allowlist').value,
         agentInstructions: $('instructions').value,
         geminiModel: $('model').value,
+        autoReplyDelaySeconds: parseInt($('delaySeconds').value, 10),
         rejectCalls: $('rejectCalls').checked,
         replyGroups: $('replyGroups').checked,
       }),
