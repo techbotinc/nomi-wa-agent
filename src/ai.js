@@ -25,8 +25,13 @@ export function localReply(text) {
 }
 
 // --- Gemini (Google AI Studio) ----------------------------------------------
-async function geminiReply(text) {
-  const model = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
+// Model notes (verified with a real key on 2026-12-02): gemini-2.0-flash and
+// the 2.5 family are GONE / not available to new users (HTTP 404). The
+// flash-lite 3.x models answer fine; the big flash models often return
+// 503 (high demand). So: primary + fallback chain, first success wins.
+const GEMINI_FALLBACKS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.5-flash'];
+
+async function geminiOnce(model, text) {
   const url =
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent` +
     `?key=${process.env.GEMINI_API_KEY}`;
@@ -38,11 +43,25 @@ async function geminiReply(text) {
       contents: [{ parts: [{ text }] }],
     }),
   });
-  if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`Gemini HTTP ${res.status} (${model})`);
   const data = await res.json();
   const out = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();
-  if (!out) throw new Error('Gemini returned an empty reply');
+  if (!out) throw new Error(`Gemini returned an empty reply (${model})`);
   return out;
+}
+
+async function geminiReply(text) {
+  const primary = process.env.GEMINI_MODEL || GEMINI_FALLBACKS[0];
+  const chain = [...new Set([primary, ...GEMINI_FALLBACKS])];
+  let lastErr;
+  for (const model of chain) {
+    try {
+      return await geminiOnce(model, text);
+    } catch (e) {
+      lastErr = e; // 404 = model gone, 503 = busy — try the next one
+    }
+  }
+  throw lastErr || new Error('Gemini: no model worked');
 }
 
 // --- OpenAI ------------------------------------------------------------------
