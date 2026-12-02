@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nomi WA Agent — Dashboard</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #fff; color: #000; padding: 12px; max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 20px; }
+  h2 { font-size: 15px; margin-bottom: 8px; text-transform: uppercase; letter-spacing: .04em; }
+  .card { border: 2px solid #000; border-radius: 10px; padding: 12px; margin-bottom: 12px; background: #fff; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .spacer { flex: 1; }
+  .pill { display: inline-block; padding: 3px 10px; border: 2px solid #000; border-radius: 999px; font-size: 12px; font-weight: 700; text-transform: uppercase; }
+  .pill.on { background: #000; color: #fff; }
+  .pill.off { background: #fff; color: #000; }
+  .muted { color: #555; font-size: 13px; }
+  button { font: inherit; cursor: pointer; border: 2px solid #000; background: #000; color: #fff; border-radius: 8px; padding: 12px 16px; font-weight: 700; width: 100%; }
+  button.secondary { background: #fff; color: #000; }
+  button.small { width: auto; padding: 6px 12px; font-size: 13px; }
+  button:active { opacity: .75; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; }
+  .stat b { display: block; font-size: 20px; }
+  .stat span { font-size: 11px; color: #555; text-transform: uppercase; }
+  label { display: block; font-size: 13px; font-weight: 700; margin: 12px 0 4px; }
+  label:first-of-type { margin-top: 0; }
+  textarea, input[type="text"], input[type="password"], select { width: 100%; font: inherit; padding: 10px; border: 2px solid #000; border-radius: 8px; background: #fff; color: #000; }
+  textarea { min-height: 74px; resize: vertical; }
+  .switch-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid #ddd; }
+  .switch { position: relative; width: 52px; height: 28px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .track { position: absolute; inset: 0; border: 2px solid #000; border-radius: 999px; background: #fff; }
+  .track:before { content: ""; position: absolute; width: 20px; height: 20px; left: 2px; top: 2px; border-radius: 50%; background: #fff; border: 2px solid #000; }
+  .switch input:checked + .track { background: #000; }
+  .switch input:checked + .track:before { transform: translateX(24px); background: #fff; }
+  #logs { background: #000; color: #fff; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; line-height: 1.5; padding: 10px; border-radius: 8px; height: 260px; overflow-y: auto; white-space: pre-wrap; word-break: break-word; }
+  #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #000; color: #fff; padding: 10px 16px; border-radius: 8px; border: 2px solid #000; font-size: 14px; display: none; max-width: 92vw; text-align: center; z-index: 9; }
+  #toast.err { background: #fff; color: #000; }
+  .hidden { display: none !important; }
+  @media (max-width: 420px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+
+<!-- Token screen -->
+<div id="tokenScreen" class="card hidden">
+  <h2>Dashboard Token</h2>
+  <p class="muted">.env me jo DASHBOARD_TOKEN rakha tha, wo yahan dein. Ye is phone ke browser me save rahe ga.</p>
+  <label for="tokenInput">Token</label>
+  <input type="password" id="tokenInput" autocomplete="off" placeholder="DASHBOARD_TOKEN">
+  <div style="height:10px"></div>
+  <button id="tokenBtn">Connect</button>
+</div>
+
+<!-- Main dashboard -->
+<div id="main" class="hidden">
+  <div class="card">
+    <div class="row">
+      <h1>Nomi WA Agent</h1>
+      <div class="spacer"></div>
+      <span id="statusPill" class="pill off">—</span>
+    </div>
+    <p class="muted" id="subInfo" style="margin-top:6px">—</p>
+    <div style="height:10px"></div>
+    <button id="pauseBtn">Pause</button>
+    <div style="height:8px"></div>
+    <button id="tokenChangeBtn" class="secondary small">Change token</button>
+  </div>
+
+  <div class="card">
+    <div class="stats">
+      <div class="stat"><b id="stMsgs">0</b><span>Messages</span></div>
+      <div class="stat"><b id="stReplies">0</b><span>Replies</span></div>
+      <div class="stat"><b id="stCalls">0</b><span>Calls rejected</span></div>
+      <div class="stat"><b id="stUptime">0m</b><span>Uptime</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Settings</h2>
+    <label for="allowlist">Allowlist (ek number har line par, ya comma se)</label>
+    <textarea id="allowlist" placeholder="923001234567&#10;923009876543"></textarea>
+    <label for="instructions">Agent instructions</label>
+    <textarea id="instructions" placeholder="Agent ki personality / maloomat / zuban"></textarea>
+    <label for="model">Gemini model</label>
+    <select id="model">
+      <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+      <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite</option>
+      <option value="gemini-3.5-flash">gemini-3.5-flash</option>
+      <option value="gemini-flash-latest">gemini-flash-latest</option>
+    </select>
+    <div class="switch-row">
+      <span>Calls reject karein</span>
+      <label class="switch"><input type="checkbox" id="rejectCalls"><span class="track"></span></label>
+    </div>
+    <div class="switch-row">
+      <span>Groups me jawab dein</span>
+      <label class="switch"><input type="checkbox" id="replyGroups"><span class="track"></span></label>
+    </div>
+    <div style="height:10px"></div>
+    <button id="saveBtn">Save settings</button>
+    <p class="muted" style="margin-top:6px">Save karte hi settings live apply ho jati hain — restart ki zaroorat nahi.</p>
+  </div>
+
+  <div class="card">
+    <h2>Live Logs</h2>
+    <div id="logs">Loading…</div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let token = localStorage.getItem('nomi_dash_token') || '';
+let paused = false;
+
+function toast(msg, isErr) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = isErr ? 'err' : '';
+  t.style.display = 'block';
+  clearTimeout(t._h);
+  t._h = setTimeout(() => { t.style.display = 'none'; }, 2600);
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    ...opts,
+    headers: { 'Content-Type': 'application/json', 'x-token': token, ...(opts.headers || {}) },
+  });
+  if (res.status === 401) { showToken(); throw new Error('Token ghalat hai'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+  return data;
+}
+
+function showToken() {
+  $('main').classList.add('hidden');
+  $('tokenScreen').classList.remove('hidden');
+}
+function showMain() {
+  $('tokenScreen').classList.add('hidden');
+  $('main').classList.remove('hidden');
+}
+
+function fmtUptime(s) {
+  if (s < 60) return s + 's';
+  if (s < 3600) return Math.floor(s / 60) + 'm';
+  if (s < 86400) return Math.floor(s / 3600) + 'h ' + Math.floor((s % 3600) / 60) + 'm';
+  return Math.floor(s / 86400) + 'd ' + Math.floor((s % 86400) / 3600) + 'h';
+}
+
+function renderStatus(st) {
+  paused = !!st.paused;
+  const pill = $('statusPill');
+  pill.textContent = st.status + (paused ? ' · paused' : '');
+  pill.className = 'pill ' + (st.status === 'connected' && !paused ? 'on' : 'off');
+  $('subInfo').textContent =
+    'Number: ' + (st.number || 'link nahi hua') +
+    ' · AI: ' + st.aiMode + ' (' + st.model + ')' +
+    ' · Allowlist: ' + (st.allowlist && st.allowlist.length ? st.allowlist.length + ' number' : 'open (sab ko jawab)');
+  $('pauseBtn').textContent = paused ? '▶ Resume — agent chalu karein' : '⏸ Pause — jawab band karein';
+  $('stMsgs').textContent = st.counters.messagesReceived;
+  $('stReplies').textContent = st.counters.repliesSent;
+  $('stCalls').textContent = st.counters.callsRejected;
+  $('stUptime').textContent = fmtUptime(st.uptimeSeconds);
+}
+
+async function refreshStatus() {
+  try { renderStatus(await api('/api/status')); } catch (e) { /* token screen handles 401 */ }
+}
+
+async function loadSettings() {
+  const s = await api('/api/settings');
+  $('allowlist').value = (s.allowlist || []).join('\n');
+  $('instructions').value = s.agentInstructions || '';
+  if (![...$('model').options].some((o) => o.value === s.geminiModel)) {
+    $('model').add(new Option(s.geminiModel, s.geminiModel));
+  }
+  $('model').value = s.geminiModel;
+  $('rejectCalls').checked = !!s.rejectCalls;
+  $('replyGroups').checked = !!s.replyGroups;
+}
+
+async function refreshLogs() {
+  try {
+    const d = await api('/api/logs?limit=200');
+    const el = $('logs');
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+    el.textContent = d.logs.join('\n') || '(abhi koi log nahi)';
+    if (nearBottom) el.scrollTop = el.scrollHeight;
+  } catch (e) { /* ignore */ }
+}
+
+$('tokenBtn').onclick = async () => {
+  token = $('tokenInput').value.trim();
+  if (!token) return toast('Token likhein', true);
+  localStorage.setItem('nomi_dash_token', token);
+  try {
+    renderStatus(await api('/api/status'));
+    await loadSettings();
+    showMain();
+    toast('Connected');
+  } catch (e) { toast(e.message, true); }
+};
+
+$('tokenChangeBtn').onclick = () => {
+  localStorage.removeItem('nomi_dash_token');
+  token = '';
+  $('tokenInput').value = '';
+  showToken();
+};
+
+$('pauseBtn').onclick = async () => {
+  try {
+    renderStatus(await api(paused ? '/api/resume' : '/api/pause', { method: 'POST' }));
+    toast(paused ? 'Agent PAUSED' : 'Agent RESUMED');
+  } catch (e) { toast(e.message, true); }
+};
+
+$('saveBtn').onclick = async () => {
+  try {
+    await api('/api/settings', {
+      method: 'POST',
+      body: JSON.stringify({
+        allowlist: $('allowlist').value,
+        agentInstructions: $('instructions').value,
+        geminiModel: $('model').value,
+        rejectCalls: $('rejectCalls').checked,
+        replyGroups: $('replyGroups').checked,
+      }),
+    });
+    await refreshStatus();
+    toast('Settings save + live apply ho gayi');
+  } catch (e) { toast(e.message, true); }
+};
+
+(async function init() {
+  if (!token) { showToken(); return; }
+  try {
+    renderStatus(await api('/api/status'));
+    await loadSettings();
+    showMain();
+  } catch (e) { showToken(); }
+  setInterval(refreshStatus, 5000);
+  setInterval(refreshLogs, 3000);
+  refreshLogs();
+})();
+</script>
+</body>
+</html>

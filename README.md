@@ -22,6 +22,8 @@ answer nahi hotin. Jhoot nahi bolenge: jo test hua hai wahi neeche likha hai.
 - Voice note: download + `downloads/` me save. Transcription **stub** hai —
   `OPENAI_API_KEY` ho to Whisper se asal transcript ki koshish hoti hai
 - Incoming call: event log + `rejectCall` (Phase 1 me call answering nahi hai)
+- **Web dashboard** (black & white, mobile-friendly): phone ke browser se
+  status, pause/resume, stats, live settings aur logs — neeche section dekhein
 
 ## ⚠️ Pehle ye parh lein (risks)
 
@@ -49,8 +51,15 @@ Agar `npm install` par phir bhi `EALLOWGIT` aaye (purana clone), to ye chalayein
 `npm install --allow-git=all`
 
 Phir terminal me QR aayega: WhatsApp → Settings → Linked Devices → Link a Device.
-Pairing code chahiye to `.env` me `PAIRING_NUMBER=923xxxxxxxxx` likhein, QR ki
-jagah 8-harf ka code milega (Linked Devices → "Link with phone number instead").
+Pairing code chahiye to `.env` me `PAIRING_NUMBER=923xxxxxxxxx` likhein — code
+socket tayyar hotay hi foran manga jata hai (QR ka intezar nahi karta), QR is
+mode me dikhaya hi nahi jata. Code mile to Linked Devices → "Link with phone
+number instead" me foran dal dein.
+
+**QR/code na aaye to pehle ye check karein:** aap git clone wale folder me hain
+ya purani ZIP wale folder me? Fix sirf GitHub wale code me aata hai:
+`git pull` karein, phir `rm -rf auth_info`, phir `npm start`. Purani ZIP wala
+folder update nahi hota.
 
 Phone on + internet on rehna chahiye; Termux band = agent band.
 
@@ -67,6 +76,38 @@ npm start
 Lamba chalane ke liye `pm2 start src/index.js --name nomi-wa-agent` ya
 systemd service bana sakte hain (optional).
 
+## Web Dashboard (phone se control)
+
+Agent ke sath ek web dashboard bhi chalta hai — sirf black & white,
+mobile-friendly. Koi extra install nahi: Node ke built-in server par hai.
+
+**Chalana:**
+1. `.env` me ek mazboot token rakhein: `DASHBOARD_TOKEN=kuch-bhi-lamba-secret`
+   (aur chahein to `DASHBOARD_PORT=3100` — default bhi 3100 hai).
+2. `npm start` karein — log me ayega: `Dashboard chalu hai: http://localhost:3100`
+3. Browser me kholein:
+   - **Usi phone par** (Termux usi phone me hai): `http://localhost:3100`
+   - **Dusre device se, same Wi-Fi par:** `http://<phone-ka-IP>:3100`
+4. Pehli dafa token mange ga — wahi `DASHBOARD_TOKEN` dein. Token browser me
+   save ho jata hai, har dafa nahi likhna padta.
+
+**Controls (sab asal hain, koi fake button nahi):**
+- **Status** — connection (connected/connecting/disconnected), linked number,
+  AI mode + model, allowlist
+- **Pause / Resume** — bara button; pause par agent jawab dena band kar deta
+  hai (WhatsApp wale `!pause`/`!resume` commands se bhi yahi hota hai)
+- **Stats** — messages received, replies sent, calls rejected, uptime
+- **Settings** — allowlist, agent instructions, Gemini model, calls reject
+  on/off, groups me jawab on/off. **Save karte hi live apply** ho jata hai
+  aur `settings.json` me mehfooz rehta hai (restart ke baad bhi rehta hai;
+  `settings.json` ki values `.env` par override karti hain)
+- **Live logs** — agent ke logs har 3 second me khud refresh
+
+> ⚠️ **Security:** dashboard se poora agent control hota hai. Token kabhi
+> kisi ko na dein, aur port ko **public internet par kabhi expose na karein**
+> (port-forwarding waghera bilkul nahi). Sirf apne phone / apne Wi-Fi par
+> istemal karein.
+
 ## .env — main settings
 
 | Variable | Matlab |
@@ -78,6 +119,8 @@ systemd service bana sakte hain (optional).
 | `AGENT_INSTRUCTIONS` | Agent ki personality / business maloomat / zuban |
 | `REJECT_CALLS` | `true` = aane wali call reject (default) |
 | `REPLY_GROUPS` | `false` = groups me jawab nahi (default) |
+| `DASHBOARD_TOKEN` | Web dashboard ka token — khali ho to dashboard band |
+| `DASHBOARD_PORT` | Dashboard port (default 3100) |
 
 ## Verification status (2026-12-02, is VM par)
 
@@ -86,6 +129,13 @@ systemd service bana sakte hain (optional).
 - ✅ Process start hua aur **asal QR code generate hua** (WhatsApp server se
   connect ho kar) — 50 second tak chala, hum ne khud band kiya
 - ✅ Local test mode ke jawab + voice transcription stub test ho gaye
+- ✅ **2026-12-02 ~15:20 PKT — QR/pairing bugfix:** pairing code ab socket
+  tayyar hotay hi manga jata hai (QR event ka intezar nahi), QR sirf QR mode
+  me aur bara print hota hai, aur 408/timeout par tight reconnect loop khatam
+  (pehle ~4 restart/second, ab 2s→12s backoff, link se pehle 6 nakam koshishon
+  ke baad saaf message ke sath ruk jata hai). Is research run me VM ka wss
+  block tha (408), is liye QR end-to-end dobara verify nahi ho saka — phone
+  par link karke test hi asal check hai.
 - ❌ **Live WhatsApp test NAHI hua** — kisi asal number se link karke message
   ka jawab check karna abhi baaki hai (wo aap ke number/scan se hoga)
 
@@ -93,5 +143,8 @@ systemd service bana sakte hain (optional).
 
 - `src/index.js` — Baileys connection, messages, calls-log/reject, commands
 - `src/ai.js` — AI layer (Gemini/OpenAI/local fallback) + voice transcription
+- `src/state.js` — shared state (status, counters, logs, settings.json)
+- `src/dashboard.js` — web dashboard server (built-in http, token auth)
+- `public/index.html` — dashboard UI (black & white, mobile-first)
 - `CALLING.md` — WhatsApp calling feasibility report + Phase 3 test plan
 - `.env.example` — saari settings ki template
