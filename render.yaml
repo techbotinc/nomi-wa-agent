@@ -1,0 +1,19 @@
+# Render one-click deploy: https://render.com/deploy?repo=<is repo ka URL>
+# Env values dashboard ke Hosting section me diye gaye hain — Render
+# deploy ke waqt ye khud pooch lega (sync: false = aap khud bharein ge).
+services:
+  - type: web
+    name: nomi-wa-agent
+    runtime: docker
+    plan: free
+    envVars:
+      - key: PAIRING_NUMBER
+        sync: false
+      - key: ALLOWLIST
+        sync: false
+      - key: OWNER_NUMBER
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DASHBOARD_TOKEN
+        sync: false

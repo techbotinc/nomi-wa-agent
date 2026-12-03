@@ -145,6 +145,22 @@ mobile-friendly. Koi extra install nahi: Node ke built-in server par hai.
 - `src/ai.js` — AI layer (Gemini/OpenAI/local fallback) + voice transcription
 - `src/state.js` — shared state (status, counters, logs, settings.json)
 - `src/dashboard.js` — web dashboard server (built-in http, token auth)
-- `public/index.html` — dashboard UI (black & white, mobile-first)
+- `public/index.html` — dashboard UI (Wapzen-style theme, mobile-first)
 - `CALLING.md` — WhatsApp calling feasibility report + Phase 3 test plan
 - `.env.example` — saari settings ki template
+- `run.sh` — auto-restart loop (Termux me sirf `bash run.sh`)
+- `Dockerfile` / `render.yaml` — cloud one-click deploy ke liye
+
+## Hosting (dashboard se hi)
+
+Dashboard ke **Hosting** section me dono tareeqay step-by-step diye hain:
+
+- **Local (phone/Termux):** `bash run.sh` — agent crash/restart par khud
+  dobara chalu ho jata hai; dashboard ka Restart button bhi isi loop se
+  kaam karta hai.
+- **Cloud (Render):** repo me Dockerfile + render.yaml tayyar hai —
+  https://render.com/deploy?repo=https://github.com/techbotinc/nomi-wa-agent
+  Env values (PAIRING_NUMBER, GEMINI_API_KEY, DASHBOARD_TOKEN, ALLOWLIST)
+  deploy ke waqt bharne hain. Dashboard cloud ke `PORT` par khud sunta hai.
+  Note: free cloud par restart se WhatsApp session reset ho sakta hai
+  (dobara pairing lage gi) — roz ke istemal ke liye local behtar hai.

@@ -40,6 +40,12 @@ function statusPayload() {
     model: state.settings.geminiModel,
     paused: state.paused,
     allowlist: state.settings.allowlist,
+    hosting: {
+      // Cloud platforms (Render/Railway waghera) PORT env dete hain — wahi
+      // cloud ki pehchan hai. Local Termux par PORT nahi hota.
+      mode: process.env.PORT ? 'cloud' : 'local',
+      port: parseInt(process.env.PORT || process.env.DASHBOARD_PORT || '3100', 10) || 3100,
+    },
     counters: state.counters,
     uptimeSeconds: Math.floor((Date.now() - state.startedAt) / 1000),
     startedAt: state.startedAt,
@@ -48,7 +54,8 @@ function statusPayload() {
 
 export function startDashboard(log = console.log) {
   const token = (process.env.DASHBOARD_TOKEN || '').trim();
-  const port = parseInt(process.env.DASHBOARD_PORT || '3100', 10) || 3100;
+  // Cloud platforms PORT dete hain — wo mile to wahi use karo (deploy asan).
+  const port = parseInt(process.env.PORT || process.env.DASHBOARD_PORT || '3100', 10) || 3100;
   if (!token) {
     log('Dashboard DISABLED — .env me DASHBOARD_TOKEN set karein to web dashboard chale ga.');
     return null;
@@ -88,6 +95,14 @@ export function startDashboard(log = console.log) {
         state.paused = false;
         log('Dashboard: agent RESUMED');
         return sendJson(res, 200, statusPayload());
+      }
+      if (p === '/api/restart' && req.method === 'POST') {
+        // Process band — run.sh (local) ya cloud platform use dobara chalu
+        // kar deta hai. Baghair wrapper ke chal raha ho to agent ruk jayega.
+        log('Dashboard: RESTART manga gaya — process band ho raha hai (run.sh/cloud isey dobara chalu kare ga)');
+        sendJson(res, 200, { restarting: true });
+        setTimeout(() => process.exit(0), 400);
+        return;
       }
       if (p === '/api/settings' && req.method === 'GET') {
         return sendJson(res, 200, { ...state.settings });
