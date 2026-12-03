@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import pino from 'pino';
+import QRCode from 'qrcode';
 import makeWASocket, {
   useMultiFileAuthState,
   DisconnectReason,
@@ -78,6 +79,7 @@ export class AgentInstance {
     this.status = 'stopped'; // stopped|starting|awaiting_pairing|connected|error
     this.number = '';
     this.pairingCode = null;
+    this.qrDataUrl = null; // QR image (data URL) — code ke sath dashboard me dikhta hai
     this.paused = false;
     this.counters = { messagesReceived: 0, repliesSent: 0, callsRejected: 0 };
     this.startedAt = null;
@@ -119,6 +121,7 @@ export class AgentInstance {
       status: this.status,
       number: this.number,
       pairingCode: this.pairingCode,
+      qr: this.qrDataUrl,
       aiMode: aiMode(this.cfg),
       paused: this.paused,
       counters: this.counters,
@@ -281,6 +284,9 @@ export class AgentInstance {
     sock.ev.on('connection.update', async (u) => {
       const { connection, lastDisconnect, qr } = u;
       if (qr && !registered) {
+        // QR image hamesha taza rakho (har ~20s naya QR ata hai) — dashboard
+        // code ke sath QR bhi dikhata hai, user jo asan lage chun le.
+        try { this.qrDataUrl = await QRCode.toDataURL(qr, { margin: 1, width: 264 }); } catch { /* ignore */ }
         // Pairing code SIRF QR event par mango — socket bante hi mangne se
         // server 401 deta tha aur code badalta rehta tha (seekha hua sabak).
         if (!this.codeRequested && this.settings.pairingNumber) {
@@ -299,6 +305,7 @@ export class AgentInstance {
         this.status = 'connected';
         this.number = digits(sock.user?.id || '');
         this.pairingCode = null;
+        this.qrDataUrl = null;
         this.freshRetries = 0;
         this.reconnectAttempts = 0;
         this.log(`CONNECTED as ${this.number} | AI mode: ${aiMode(this.cfg)} | allowlist: ${this.settings.allowlist.join(',') || 'open'}`);

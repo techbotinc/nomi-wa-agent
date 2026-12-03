@@ -382,9 +382,13 @@
         <p class="muted" id="statusLine">—</p>
 
         <div id="pairingBox" class="hidden">
-          <p style="color:var(--ink);font-weight:700;margin-top:14px">Apna WhatsApp link karein — ye code dal dein:</p>
+          <p style="color:var(--ink);font-weight:700;margin-top:14px">Apna WhatsApp link karein — do tareeqay hain, jo asan lage:</p>
+          <div id="qrBox" class="hidden" style="text-align:center;margin:14px 0">
+            <img id="qrImg" alt="WhatsApp QR code" style="width:264px;max-width:80vw;border:1px solid var(--border);border-radius:14px;background:#fff;padding:8px">
+            <div class="note" style="margin-top:8px;text-align:left"><b>Tareeqa 1 — QR scan:</b> kisi dusri device se ye page khol kar, apne phone par <b>WhatsApp → Settings → Linked Devices → Link a Device</b> — phir ye QR scan kar lein. (Jis phone ka WhatsApp link karna hai, QR usi phone se scan nahi hota — QR dusri screen par hona chahiye.)</div>
+          </div>
           <div class="pairing-code" id="pairingCode">--------</div>
-          <div class="note" style="margin-top:0">Phone par: <b>WhatsApp → Settings → Linked Devices → Link a Device → "Link with phone number instead"</b> — phir ye code dal dein. Code thodi dair valid rehta hai; status khud update ho jayega.</div>
+          <div class="note" style="margin-top:0"><b>Tareeqa 2 — Code:</b> phone par <b>WhatsApp → Settings → Linked Devices → Link a Device → "Link with phone number instead"</b> — phir ye code dal dein. Code aur QR thodi thodi dair baad khud refresh ho jate hain; status khud update ho jayega.</div>
         </div>
 
         <div class="btn-row">
@@ -607,9 +611,13 @@ function renderAgent(a) {
   if (a.status === 'connected') bits.push(a.paused ? 'Agent paused hai — jawab band hain.' : 'Agent LIVE hai — aap ki taraf se jawab de raha hai.');
   $('statusLine').textContent = bits.join(' · ') || '—';
 
-  const showPairing = a.status === 'awaiting_pairing' && a.pairingCode;
+  const showPairing = a.status === 'awaiting_pairing' && (a.pairingCode || a.qr);
   $('pairingBox').classList.toggle('hidden', !showPairing);
-  if (showPairing) $('pairingCode').textContent = a.pairingCode;
+  if (showPairing) {
+    $('pairingCode').textContent = a.pairingCode || '--------';
+    $('qrBox').classList.toggle('hidden', !a.qr);
+    if (a.qr && $('qrImg').getAttribute('src') !== a.qr) $('qrImg').src = a.qr;
+  }
 
   $('pauseBtn').textContent = a.paused ? 'Resume — agent chalu karein' : 'Pause — jawab band karein';
   const c = a.counters || {};
