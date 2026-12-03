@@ -539,7 +539,7 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
             <div class="price">$0 <span class="per">/ month</span></div>
             <p class="pdesc">Perfect for solo professionals testing AI replies on their personal or business WhatsApp.</p>
             <ul>
-              <li><span class="material-symbols-outlined">check_circle</span><span>Up to 500 messages / month</span></li>
+              <li><span class="material-symbols-outlined">check_circle</span><span>Up to 150 messages / month</span></li>
               <li><span class="material-symbols-outlined">check_circle</span><span>1 WhatsApp number</span></li>
               <li><span class="material-symbols-outlined">check_circle</span><span>Custom schedule &amp; instructions</span></li>
             </ul>
@@ -601,7 +601,7 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
         <a href="#faq">FAQ</a>
         <a href="#" id="footLoginBtn">Login</a>
       </nav>
-      <p>© 2025 Nomi WA Agent. All rights reserved.</p>
+      <p>© 2026 Nomi WA Agent. All rights reserved.</p>
     </div>
   </footer>
 </div>
@@ -2161,11 +2161,10 @@ async function loadPlan() {
   try {
     const d = await api('/api/me/plan');
     const used = ((d.usageThisMonth || {}).received || 0) + ((d.usageThisMonth || {}).replies || 0);
-    const limit = (d.limits && d.limits.messages) || 500;
+    const limit = (d.limits && d.limits.messages) || 150;
     const pct = Math.min(100, Math.round((used / limit) * 100));
-    const trial = d.trialEndsAt ? new Date(d.trialEndsAt).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
     $('planBody').innerHTML =
-      '<div class="kv"><div class="g"><b>Free plan</b><span class="muted">Trial ends ' + esc(trial) + '</span></div><span class="rtag g">' + (d.referralCount || 0) + ' referrals</span></div>' +
+      '<div class="kv"><div class="g"><b>Free plan</b></div><span class="rtag g">' + (d.referralCount || 0) + ' referrals</span></div>' +
       '<div class="meter"><i style="width:' + pct + '%"></i></div>' +
       '<p class="muted">' + used + ' of ' + limit + ' messages used this month</p>';
     $('refLink').value = location.origin + '/?ref=' + (d.referralCode || '');

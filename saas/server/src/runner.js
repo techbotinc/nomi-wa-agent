@@ -426,7 +426,7 @@ const server = http.createServer(async (req, res) => {
         plan: 'Free',
         trialEndsAt: (u.createdAt || Date.now()) + 30 * 864e5,
         usageThisMonth: usage,
-        limits: { messages: 500 },
+        limits: { messages: 150 },
         referralCount: users.filter((x) => x.referredBy && x.referredBy === u.referralCode).length,
         referralCode: referralCodeOf(u),
       });
