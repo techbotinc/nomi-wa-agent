@@ -179,6 +179,16 @@
   .inline-row{display:flex;gap:8px;flex-wrap:nowrap;margin-top:8px}
   .inline-row .grow{flex:1;min-width:0}
   .inline-row .btn{flex:none}
+
+  /* ---------- bottom tab bar (dashboard) ---------- */
+  #view-dashboard .wrap-dash{padding-bottom:104px}
+  .tabpage{display:none}
+  .tabpage.on{display:block}
+  .tabbar{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:720px;background:#fff;border-top:1px solid var(--border);display:flex;z-index:60;box-shadow:0 -6px 24px rgba(16,19,26,.06);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+  .tabbtn{flex:1;background:none;border:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;color:var(--body);font:600 10.5px Inter,sans-serif;position:relative;border-radius:10px}
+  .tabbtn svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .tabbtn.on{color:var(--green-dark)}
+  .tabbtn .tb-badge{position:absolute;top:0;left:calc(50% + 2px);background:#C0392B;color:#fff;font-size:9.5px;font-weight:700;min-width:16px;height:16px;border-radius:8px;display:flex;align-items:center;justify-content:center;padding:0 4px}
 </style>
 </head>
 <body>
@@ -1382,6 +1392,83 @@ $('authBack').addEventListener('click', (e) => { e.preventDefault(); show('landi
     } catch { /* token invalid — landing par raho */ }
   }
   show('landing');
+})();
+</script>
+
+<script>
+// ---------- Bottom tab navigation for the dashboard ----------
+(function () {
+  var TABS = [
+    { id: 'home', label: 'Home', icon: '<svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg>' },
+    { id: 'inbox', label: 'Inbox', icon: '<svg viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5z"/></svg>', badge: true },
+    { id: 'agent', label: 'Agent', icon: '<svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>' },
+    { id: 'activity', label: 'Activity', icon: '<svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>' },
+    { id: 'settings', label: 'Settings', icon: '<svg viewBox="0 0 24 24"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.2" fill="#fff"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2.2" fill="#fff"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="7" cy="17" r="2.2" fill="#fff"/></svg>' }
+  ];
+  var MAP = {
+    'Agent status': 'home', 'Today at a glance': 'home',
+    'Messages for you': 'inbox', 'Contacts': 'inbox',
+    'Who can the agent reply to?': 'agent', 'Test your agent': 'agent', 'Working hours': 'agent', 'Keyword rules': 'agent',
+    'Live activity': 'activity', 'Live logs': 'activity',
+    'Settings': 'settings', 'Danger zone': 'settings'
+  };
+  var current = 'home';
+  function build() {
+    var view = document.getElementById('view-dashboard');
+    if (!view || view.dataset.tabbed) return;
+    var wrap = document.getElementById('controlWrap');
+    if (!wrap) return;
+    var cards = Array.prototype.slice.call(wrap.querySelectorAll(':scope > .card'));
+    if (!cards.length) return;
+    view.dataset.tabbed = '1';
+    var pages = {};
+    TABS.forEach(function (t) {
+      var d = document.createElement('div');
+      d.className = 'tabpage'; d.id = 'tab-' + t.id;
+      pages[t.id] = d;
+    });
+    var anchor = cards[0];
+    TABS.forEach(function (t) { wrap.insertBefore(pages[t.id], anchor); });
+    cards.forEach(function (card) {
+      var h = card.querySelector('h3');
+      var tab = (h && MAP[h.textContent.trim()]) || 'home';
+      pages[tab].appendChild(card);
+    });
+    var bar = document.createElement('div');
+    bar.className = 'tabbar'; bar.id = 'tabbar';
+    bar.innerHTML = TABS.map(function (t) {
+      return '<button class="tabbtn" data-tab="' + t.id + '">' + t.icon + '<span>' + t.label + '</span>' + (t.badge ? '<span class="tb-badge hidden" data-tbadge>0</span>' : '') + '</button>';
+    }).join('');
+    wrap.appendChild(bar);
+    bar.addEventListener('click', function (e) {
+      var b = e.target.closest('.tabbtn');
+      if (b) setTab(b.dataset.tab);
+    });
+    var bell = document.getElementById('bellBtn');
+    if (bell) bell.addEventListener('click', function () { setTab('inbox'); });
+    setTab('home');
+    setInterval(syncBadge, 1000);
+    syncBadge();
+  }
+  function setTab(id) {
+    current = id;
+    TABS.forEach(function (t) {
+      var p = document.getElementById('tab-' + t.id);
+      if (p) p.classList.toggle('on', t.id === id);
+    });
+    document.querySelectorAll('#tabbar .tabbtn').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === id); });
+    window.scrollTo({ top: 0 });
+  }
+  function syncBadge() {
+    var src = document.getElementById('bellBadge');
+    var dst = document.querySelector('[data-tbadge]');
+    if (!src || !dst) return;
+    var hidden = src.classList.contains('hidden');
+    dst.classList.toggle('hidden', hidden);
+    if (!hidden) dst.textContent = src.textContent;
+  }
+  window.__setDashTab = setTab;
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
 })();
 </script>
 </body>

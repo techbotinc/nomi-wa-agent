@@ -305,7 +305,7 @@ export class AgentInstance {
 
   async stop() {
     this.stopped = true;
-    for (const jid of [...this.pending.keys()]) this.cancelPending(jid, 'agent band ho raha hai', true);
+    for (const jid of [...this.pending.keys()]) this.cancelPending(jid, 'agent is stopping', true);
     try { this.sock?.ev?.removeAllListeners?.(); this.sock?.end?.(undefined); } catch { /* ignore */ }
     this.sock = null;
     this.status = 'stopped';
