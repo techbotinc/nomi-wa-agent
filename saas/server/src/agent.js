@@ -283,7 +283,7 @@ export class AgentInstance {
 
     sock.ev.on('connection.update', async (u) => {
       const { connection, lastDisconnect, qr } = u;
-      if (qr && !registered) {
+      if (qr && !authState.creds.registered) {
         // QR image hamesha taza rakho (har ~20s naya QR ata hai) — dashboard
         // code ke sath QR bhi dikhata hai, user jo asan lage chun le.
         try { this.qrDataUrl = await QRCode.toDataURL(qr, { margin: 1, width: 264 }); } catch { /* ignore */ }
@@ -314,20 +314,55 @@ export class AgentInstance {
         if (this.stopped) return;
         const code = lastDisconnect?.error?.output?.statusCode;
         this.log(`Connection closed (code ${code ?? '?'})`);
-        if (!registered || code === DisconnectReason.loggedOut || code === 401) {
-          // Pehli nakami par auth saaf karke EK fresh koshish; dusri par ruk jao
-          if (this.freshRetries < 1) {
-            this.freshRetries++;
-            this.codeRequested = false;
+        // Live registered state dekho — closure wala 'registered' pairing ke
+        // baad purana ho sakta hai; paired auth ko galti se wipe karna tabahi hai.
+        const liveRegistered = !!authState.creds.registered;
+        if (!liveRegistered) {
+          // --- Pairing ka intezar: QR expire (408) nakami NAHI hoti ---
+          // WhatsApp har ~2 min baad QR ka cycle band karke naya mangta hai;
+          // pehle ye close 'failure' gin kar agent 40s me ERROR ho jata tha.
+          if (code === 408 || code === 428 || code === 515 || code === DisconnectReason.connectionLost || code === DisconnectReason.timedOut || code === DisconnectReason.connectionClosed || code === DisconnectReason.restartRequired) {
+            this.codeRequested = false; // naye socket par fresh code ayega
             this.pairingCode = null;
-            try { fs.rmSync(this.authDir, { recursive: true, force: true }); } catch { /* ignore */ }
-            this.log('Session was invalid — auth cleared, fresh pairing starting (new code will appear on the dashboard)');
             this.status = 'awaiting_pairing';
-            setTimeout(() => this.connect(), 2000);
+            setTimeout(() => this.connect(), 1500);
+            return;
+          }
+          // --- Asal kharab session (401/403/500): auth saaf karke chand fresh koshishen ---
+          if (code === 401 || code === 403 || code === 500 || code === DisconnectReason.loggedOut || code === DisconnectReason.forbidden || code === DisconnectReason.badSession) {
+            if (this.freshRetries < 2) {
+              this.freshRetries++;
+              this.codeRequested = false;
+              this.pairingCode = null;
+              try { fs.rmSync(this.authDir, { recursive: true, force: true }); } catch { /* ignore */ }
+              this.log('Session was invalid — auth cleared, fresh pairing starting (new code will appear on the dashboard)');
+              this.status = 'awaiting_pairing';
+              setTimeout(() => this.connect(), 2000);
+            } else {
+              this.status = 'error';
+              this.log('Pairing failed repeatedly — use Restart on the dashboard or set up again. Check the number and code are correct.');
+            }
+            return;
+          }
+          // --- Unknown code: waqti samajh kar kuch dafa reconnect, phir error ---
+          this.reconnectAttempts++;
+          if (this.reconnectAttempts <= 5) {
+            this.status = 'awaiting_pairing';
+            setTimeout(() => this.connect(), Math.min(2000 * this.reconnectAttempts, 10000));
           } else {
             this.status = 'error';
-            this.log('Pairing failed twice — use Restart on the dashboard or set up again. Check the number and code are correct.');
+            this.log(`Pairing stuck (last close code ${code ?? '?'}) — use Restart on the dashboard.`);
           }
+          return;
+        }
+        // --- Paired hai: aam reconnect (515 restartRequired bhi yahi ata hai) ---
+        if (code === DisconnectReason.loggedOut || code === 401) {
+          // WhatsApp se logout ho gaya — fresh pairing ki zaroorat hai
+          try { fs.rmSync(this.authDir, { recursive: true, force: true }); } catch { /* ignore */ }
+          this.codeRequested = false;
+          this.pairingCode = null;
+          this.status = 'awaiting_pairing';
+          setTimeout(() => this.connect(), 2000);
           return;
         }
         this.status = 'starting';
