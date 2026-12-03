@@ -291,12 +291,12 @@
         <div style="height:16px"></div>
         <button type="submit" class="btn block" id="loginSubmit">Login</button>
       </form>
-      <p class="auth-switch">Account nahi hai? <a href="#" id="showSignup">Sign up karein</a></p>
+      <p class="auth-switch">No account yet? <a href="#" id="showSignup">Sign up</a></p>
     </div>
 
     <div class="auth-card hidden" id="signupCard">
       <h2>Create your free account</h2>
-      <p class="muted">Chand seconds me account banayein aur apna personal agent launch karein.</p>
+      <p class="muted">Create your account in seconds and launch your personal agent.</p>
       <form id="signupForm">
         <label for="signupName">Your name</label>
         <input type="text" id="signupName" required autocomplete="name" placeholder="e.g. Nouman">
@@ -307,7 +307,7 @@
         <div style="height:16px"></div>
         <button type="submit" class="btn block" id="signupSubmit">Create account</button>
       </form>
-      <p class="auth-switch">Pehle se account hai? <a href="#" id="showLogin">Login karein</a></p>
+      <p class="auth-switch">Already have an account? <a href="#" id="showLogin">Log in</a></p>
     </div>
   </div>
 </div>
@@ -329,19 +329,19 @@
 
     <!-- Setup form (no agent yet) -->
     <div id="setupCard" class="card dash hidden">
-      <h3>Apna agent launch karein</h3>
-      <p class="muted">Ye form bharein aur ek click me apna personal WhatsApp AI agent chalu karein. Koi mushkil step nahi — bas form aur button.</p>
+      <h3>Launch your agent</h3>
+      <p class="muted">Fill in this form and launch your personal WhatsApp AI agent in one click. No complicated steps — just a form and a button.</p>
       <form id="setupForm">
         <label for="suNumber">WhatsApp number
           <span class="hint">Jis number par agent chalega — country code ke sath, masalan 923001234567</span>
         </label>
         <input type="text" id="suNumber" required inputmode="numeric" placeholder="923001234567">
         <label for="suKey">Gemini API key
-          <span class="hint">AI jawabon ke liye — Google AI Studio se free milti hai. Ye key sirf aap ke agent ke liye mehfooz rehti hai.</span>
+          <span class="hint">Required for AI replies — free from Google AI Studio. Your key stays private and is only used by your agent.</span>
         </label>
         <input type="password" id="suKey" required autocomplete="off" placeholder="Gemini API key">
         <label for="suAllowlist">Allowlist
-          <span class="hint">Sirf in numbers ko agent jawab de ga — ek number har line par</span>
+          <span class="hint">The agent will only reply to these numbers — one number per line</span>
         </label>
         <textarea id="suAllowlist" placeholder="923001234567&#10;923009876543"></textarea>
         <label for="suInstructions">Agent instructions
@@ -349,15 +349,15 @@
         </label>
         <textarea id="suInstructions" placeholder="Masalan: Main Nouman ka assistant hoon. Adab se Roman Urdu me baat karna..."></textarea>
         <label for="suDelay">Auto-reply delay (seconds)
-          <span class="hint">Itni dair aap ke khud jawab ka intezar hoga — default 120 (2 minute)</span>
+          <span class="hint">How long the agent waits for your own reply first — default 120 (2 minutes)</span>
         </label>
         <input type="number" id="suDelay" value="120" min="0" max="3600" step="10">
         <div class="switch-row">
-          <span>Calls reject karein</span>
+          <span>Reject calls</span>
           <label class="switch"><input type="checkbox" id="suRejectCalls" checked><span class="track"></span></label>
         </div>
         <div class="switch-row">
-          <span>Groups me jawab dein</span>
+          <span>Reply in groups</span>
           <label class="switch"><input type="checkbox" id="suReplyGroups"><span class="track"></span></label>
         </div>
         <div style="height:16px"></div>
@@ -382,13 +382,13 @@
         <p class="muted" id="statusLine">—</p>
 
         <div id="pairingBox" class="hidden">
-          <p style="color:var(--ink);font-weight:700;margin-top:14px">Apna WhatsApp link karein — do tareeqay hain, jo asan lage:</p>
+          <p style="color:var(--ink);font-weight:700;margin-top:14px">Link your WhatsApp — two ways, use whichever is easier:</p>
           <div id="qrBox" class="hidden" style="text-align:center;margin:14px 0">
             <img id="qrImg" alt="WhatsApp QR code" style="width:264px;max-width:80vw;border:1px solid var(--border);border-radius:14px;background:#fff;padding:8px">
-            <div class="note" style="margin-top:8px;text-align:left"><b>Tareeqa 1 — QR scan:</b> kisi dusri device se ye page khol kar, apne phone par <b>WhatsApp → Settings → Linked Devices → Link a Device</b> — phir ye QR scan kar lein. (Jis phone ka WhatsApp link karna hai, QR usi phone se scan nahi hota — QR dusri screen par hona chahiye.)</div>
+            <div class="note" style="margin-top:8px;text-align:left"><b>Option 1 — QR scan:</b> open this page on another device, then on your phone go to <b>WhatsApp → Settings → Linked Devices → Link a Device</b> and scan this QR. (The QR must be on a different screen — a phone cannot scan a QR shown on itself.)</div>
           </div>
           <div class="pairing-code" id="pairingCode">--------</div>
-          <div class="note" style="margin-top:0"><b>Tareeqa 2 — Code:</b> phone par <b>WhatsApp → Settings → Linked Devices → Link a Device → "Link with phone number instead"</b> — phir ye code dal dein. Code aur QR thodi thodi dair baad khud refresh ho jate hain; status khud update ho jayega.</div>
+          <div class="note" style="margin-top:0"><b>Option 2 — Code:</b> on your phone go to <b>WhatsApp → Settings → Linked Devices → Link a Device → "Link with phone number instead"</b> and enter this code. The code and QR refresh automatically — this page updates itself, no need to reload.</div>
         </div>
 
         <div class="btn-row">
@@ -410,7 +410,7 @@
         <h3>Settings</h3>
         <form id="settingsForm">
           <label for="setAllowlist">Allowlist
-            <span class="hint">Ek number har line par — sirf inhin ko jawab mile ga</span>
+            <span class="hint">One number per line — the agent replies only to these</span>
           </label>
           <textarea id="setAllowlist"></textarea>
           <label for="setInstructions">Agent instructions</label>
@@ -422,11 +422,11 @@
           <label for="setDelay">Auto-reply delay (seconds)</label>
           <input type="number" id="setDelay" min="0" max="3600" step="10">
           <div class="switch-row">
-            <span>Calls reject karein</span>
+            <span>Reject calls</span>
             <label class="switch"><input type="checkbox" id="setRejectCalls"><span class="track"></span></label>
           </div>
           <div class="switch-row">
-            <span>Groups me jawab dein</span>
+            <span>Reply in groups</span>
             <label class="switch"><input type="checkbox" id="setReplyGroups"><span class="track"></span></label>
           </div>
           <div style="height:14px"></div>
@@ -441,7 +441,7 @@
 
       <div class="card dash">
         <h3>Danger zone</h3>
-        <p class="muted">Agent delete karne se WhatsApp link khatm ho jayega aur agent ruk jayega. Dobara launch karna pare ga.</p>
+        <p class="muted">Deleting the agent disconnects your WhatsApp and stops the agent. You will need to launch it again.</p>
         <div class="btn-row">
           <button class="btn small danger" id="deleteBtn">Delete agent</button>
         </div>
@@ -486,7 +486,7 @@ async function api(path, opts = {}) {
   if (res.status === 401) {
     logout(false);
     showAuth('login');
-    throw new Error(data.error || 'Session khatm ho gaya — dobara login karein');
+    throw new Error(data.error || 'Session expired — please log in again');
   }
   if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
   return data;
@@ -556,7 +556,7 @@ $('signupForm').addEventListener('submit', async (e) => {
       }),
     });
     setSession(d.token, d.user);
-    toast('Account ban gaya — ab apna agent launch karein');
+    toast('Account created — now launch your agent');
     await enterDashboard();
   } catch (err) { toast(err.message, true); }
   btn.disabled = false;
@@ -606,9 +606,9 @@ function renderAgent(a) {
   const bits = [];
   if (a.number) bits.push('Linked number: ' + a.number);
   if (a.aiMode) bits.push('AI: ' + a.aiMode + (a.settings && a.settings.geminiModel ? ' (' + a.settings.geminiModel + ')' : ''));
-  if (a.status === 'starting') bits.push('Server chalu ho raha hai — chand seconds…');
-  if (a.status === 'awaiting_pairing') bits.push('Server chalu hai — bas WhatsApp link karna baqi hai.');
-  if (a.status === 'connected') bits.push(a.paused ? 'Agent paused hai — jawab band hain.' : 'Agent LIVE hai — aap ki taraf se jawab de raha hai.');
+  if (a.status === 'starting') bits.push('Server is starting — a few seconds…');
+  if (a.status === 'awaiting_pairing') bits.push('Server is running — just link your WhatsApp.');
+  if (a.status === 'connected') bits.push(a.paused ? 'Agent is paused — replies are off.' : 'Agent is LIVE — replying on your behalf.');
   $('statusLine').textContent = bits.join(' · ') || '—';
 
   const showPairing = a.status === 'awaiting_pairing' && (a.pairingCode || a.qr);
@@ -619,14 +619,14 @@ function renderAgent(a) {
     if (a.qr && $('qrImg').getAttribute('src') !== a.qr) $('qrImg').src = a.qr;
   }
 
-  $('pauseBtn').textContent = a.paused ? 'Resume — agent chalu karein' : 'Pause — jawab band karein';
+  $('pauseBtn').textContent = a.paused ? 'Resume agent' : 'Pause agent';
   const c = a.counters || {};
   $('stMsgs').textContent = c.messagesReceived || 0;
   $('stReplies').textContent = c.repliesSent || 0;
   $('stCalls').textContent = c.callsRejected || 0;
   $('stUptime').textContent = fmtUptime(a.uptimeSeconds);
 
-  // Settings prefill — lekin agar user form edit kar raha hai to overwrite na karo
+  // Settings prefill — do not overwrite while the user is editing the form
   if (!settingsDirty && a.settings) {
     const s = a.settings;
     $('setAllowlist').value = (s.allowlist || []).join('\n');
@@ -636,7 +636,7 @@ function renderAgent(a) {
     $('setReplyGroups').checked = !!s.replyGroups;
     $('keyHint').textContent = s.hasGeminiKey
       ? 'Gemini key saved hai — nayi dalne par hi badlegi, khali chhor dein to purani chalti rahe gi'
-      : 'Abhi koi Gemini key saved nahi — AI jawabon ke liye key lazmi hai';
+      : 'No Gemini key saved yet — a key is required for AI replies';
   }
 }
 
@@ -651,7 +651,7 @@ async function refreshLogs() {
     const d = await api('/api/me/agent/logs');
     const el = $('logs');
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
-    el.textContent = (d.logs || []).join('\n') || '(abhi koi log nahi)';
+    el.textContent = (d.logs || []).join('\n') || '(no logs yet)';
     if (nearBottom) el.scrollTop = el.scrollHeight;
   } catch { /* ignore — status poll surfaces real errors */ }
 }
@@ -699,7 +699,7 @@ $('setupForm').addEventListener('submit', async (e) => {
     renderAgent(d.agent);
     settingsDirty = false;
     startPolling();
-    toast('Agent launch ho gaya — ab WhatsApp link karein');
+    toast('Agent launched — now link your WhatsApp');
   } catch (err) { toast(err.message, true); }
   btn.disabled = false;
   btn.textContent = 'Launch my agent';
@@ -723,7 +723,7 @@ $('settingsForm').addEventListener('submit', async (e) => {
       replyGroups: $('setReplyGroups').checked,
     };
     const key = $('setKey').value.trim();
-    if (key) body.geminiApiKey = key; // sirf bhari hui ho to bhejo
+    if (key) body.geminiApiKey = key; // only send if filled in
     const d = await api('/api/me/agent/settings', { method: 'PUT', body: JSON.stringify(body) });
     $('setKey').value = '';
     settingsDirty = false;
@@ -746,11 +746,11 @@ $('restartBtn').addEventListener('click', async () => {
   try {
     const d = await api('/api/me/agent/restart', { method: 'POST' });
     renderAgent(d.agent);
-    toast('Agent restart ho raha hai — status khud update ho jayega');
+    toast('Agent is restarting — status will update automatically');
   } catch (err) { toast(err.message, true); }
 });
 $('deleteBtn').addEventListener('click', async () => {
-  if (!confirm('Pakka? Agent delete ho jayega, WhatsApp link khatm ho jayega aur dobara launch karna pare ga.')) return;
+  if (!confirm('Are you sure? The agent will be deleted, your WhatsApp will be disconnected, and you will need to launch again.')) return;
   try {
     await api('/api/me/agent', { method: 'DELETE' });
     stopPolling();

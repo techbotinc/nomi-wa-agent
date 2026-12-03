@@ -158,7 +158,7 @@ export class AgentInstance {
     if (patch.replyGroups !== undefined) s.replyGroups = !!patch.replyGroups;
     if (secretsPatch.geminiApiKey) this.cfg.geminiKey = secretsPatch.geminiApiKey;
     if (secretsPatch.openaiApiKey !== undefined) this.cfg.openaiKey = secretsPatch.openaiApiKey;
-    this.log('Settings update ho gayi (live apply)');
+    this.log('Settings updated (applied live)');
   }
 
   setPaused(v) {
@@ -197,7 +197,7 @@ export class AgentInstance {
     this.freshRetries = 0;
     this.reconnectAttempts = 0;
     this.codeRequested = false;
-    this.log('Auth saaf — fresh pairing ke liye start ho raha hai');
+    this.log('Auth cleared — restarting for fresh pairing');
     await this.start();
   }
 
@@ -225,7 +225,7 @@ export class AgentInstance {
     const q = this.pending.get(jid);
     if (!q) return;
     this.pending.delete(jid);
-    if (this.paused) { this.log(`AUTO-REPLY DROPPED for ${digits(jid)} — agent paused hai`); return; }
+    if (this.paused) { this.log(`AUTO-REPLY DROPPED for ${digits(jid)} — agent is paused`); return; }
     try {
       const segments = [];
       for (const item of q.items) {
@@ -239,7 +239,7 @@ export class AgentInstance {
         } else if (item.type === 'image') {
           const buf = fs.readFileSync(item.file);
           const desc = await describeImage(this.cfg, buf, item.mime, item.caption || '');
-          if (desc) { this.log(`IMAGE DESC: ${desc.slice(0, 160)}`); segments.push(`[Tasveer ki tafseel] ${desc}${item.caption ? ` (caption: ${item.caption})` : ''}`); }
+          if (desc) { this.log(`IMAGE DESC: ${desc.slice(0, 160)}`); segments.push(`[Image description] ${desc}${item.caption ? ` (caption: ${item.caption})` : ''}`); }
           else segments.push('[Ek tasveer bheji gayi hai lekin agent use khol nahi saka — malik khud dekhe ga]');
         }
       }
@@ -294,7 +294,7 @@ export class AgentInstance {
           try {
             const code = await sock.requestPairingCode(this.settings.pairingNumber);
             this.pairingCode = code;
-            this.log(`PAIRING CODE: ${code} — dashboard me dikh raha hai, WhatsApp > Linked Devices > Link with phone number me dalna hai`);
+            this.log(`PAIRING CODE: ${code} — shown on the dashboard; enter it in WhatsApp > Linked Devices > Link with phone number`);
           } catch (e) {
             this.codeRequested = false;
             this.log('Pairing code request failed:', e.message);
@@ -321,12 +321,12 @@ export class AgentInstance {
             this.codeRequested = false;
             this.pairingCode = null;
             try { fs.rmSync(this.authDir, { recursive: true, force: true }); } catch { /* ignore */ }
-            this.log('Session kharab thi — auth saaf karke fresh pairing ho raha hai (naya code dashboard me ayega)');
+            this.log('Session was invalid — auth cleared, fresh pairing starting (new code will appear on the dashboard)');
             this.status = 'awaiting_pairing';
             setTimeout(() => this.connect(), 2000);
           } else {
             this.status = 'error';
-            this.log('Pairing do dafa nakam — dashboard se Restart ya dobara setup karein. Number aur code durust check karein.');
+            this.log('Pairing failed twice — use Restart on the dashboard or set up again. Check the number and code are correct.');
           }
           return;
         }
@@ -340,7 +340,7 @@ export class AgentInstance {
     sock.ev.on('call', async (calls) => {
       for (const c of calls) {
         if (c.status !== 'offer') continue;
-        this.log(`CALL EVENT from=${digits(c.from)} id=${c.id} — Phase 1: sirf log/reject, AI call nahi uthata`);
+        this.log(`CALL EVENT from=${digits(c.from)} id=${c.id} — calls are only logged/rejected, the AI does not answer calls`);
         if (this.settings.rejectCalls) {
           try {
             await sock.rejectCall(c.id, c.from);
@@ -394,14 +394,14 @@ export class AgentInstance {
           const text = extractText(msg);
 
           if (text && isOwner) {
-            if (text === '!pause') { this.setPaused(true); await sock.sendMessage(jid, { text: 'Agent PAUSED. !resume se chalu karein.' }); continue; }
+            if (text === '!pause') { this.setPaused(true); await sock.sendMessage(jid, { text: 'Agent PAUSED. Send !resume to start again.' }); continue; }
             if (text === '!resume') { this.setPaused(false); await sock.sendMessage(jid, { text: 'Agent RESUMED.' }); continue; }
             if (text === '!status') {
               await sock.sendMessage(jid, { text: `Status: ${this.paused ? 'PAUSED' : 'ACTIVE'} | AI: ${aiMode(this.cfg)} | Allowlist: ${list.length || 'open'} | Delay: ${this.settings.autoReplyDelaySeconds}s` });
               continue;
             }
           }
-          if (this.paused) { this.log('  (paused — queue nahi hua)'); continue; }
+          if (this.paused) { this.log('  (paused — not queued)'); continue; }
 
           if (kind === 'audioMessage') {
             const buf = await downloadMediaMessage(msg, 'buffer', {});
@@ -409,7 +409,7 @@ export class AgentInstance {
             fs.mkdirSync(dlDir, { recursive: true });
             const file = path.join(dlDir, `voice-${Date.now()}.ogg`);
             fs.writeFileSync(file, buf);
-            this.log(`VOICE NOTE from=${fromDigits} saved bytes=${buf.length} — queue me gaya`);
+            this.log(`VOICE NOTE from=${fromDigits} saved bytes=${buf.length} — queued`);
             this.enqueue(jid, { type: 'voice', file });
             continue;
           }
@@ -420,7 +420,7 @@ export class AgentInstance {
             const file = path.join(dlDir, `img-${Date.now()}.jpg`);
             fs.writeFileSync(file, buf);
             const mime = msg.message.imageMessage?.mimetype || 'image/jpeg';
-            this.log(`IMAGE from=${fromDigits} saved bytes=${buf.length} — queue me gaya`);
+            this.log(`IMAGE from=${fromDigits} saved bytes=${buf.length} — queued`);
             this.enqueue(jid, { type: 'image', file, mime, caption: text });
             continue;
           }
