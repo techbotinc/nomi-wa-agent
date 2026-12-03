@@ -123,9 +123,53 @@ Old-shape `agents.json` migration also verified (wrapped into slots and saved ba
   (`Report`→home, `FAQs & greeting`→agent, `Plan & usage`/`Sessions`/`Backup`/`Admin`→settings).
 - `saas/web/manifest.json`, `saas/web/icon.svg`, `saas/web/sw.js` — new PWA files.
 
+## Security fixes (2026-12-03, post-audit batch — local only, NOT deployed)
+
+1. **Admin PIN gate.** Admin email alone no longer grants admin: `/api/admin/*`
+   (except `GET /api/announcements`, which is not admin) also requires the
+   session to be unlocked via `POST /api/admin/unlock {pin}` against the new
+   **`ADMIN_PIN`** server env var (timing-safe compare; fails closed when the
+   env var is unset). The dashboard Admin card shows a PIN form when locked
+   and the overview after unlock; the PIN is kept only in a page variable.
+   **Deploy must set `ADMIN_PIN` on Railway or the admin panel stays locked.**
+2. **Reset-link poisoning fixed.** Email verify/reset links are built only
+   from `APP_BASE_URL` (trailing slash stripped); request Host/proto headers
+   are never used. Unset `APP_BASE_URL` → path-only links + a startup warning.
+3. **Logs no longer leak content.** `AgentInstance.log()` writes only to the
+   per-user in-memory log (owner's dashboard) — nothing is mirrored to the
+   server console, so message text, voice transcripts and pairing codes no
+   longer land in hosting logs. `sendMail` logs recipient + subject only.
+4. **Atomic JSON store.** `saveJson` writes `<file>.tmp`, fsyncs, keeps the
+   previous contents as `<file>.bak`, then renames. `loadJson` recovers from
+   `.bak` on a corrupt main file and logs a loud warning instead of silently
+   starting empty (verified: corrupted `users.json` booted back with all data).
+5. **Rate limits.** Login failures are keyed by email+IP (10 fails / 15 min
+   per pair; success clears the bucket) — a victim can no longer be locked
+   out by someone else's failed attempts. `POST /api/auth/forgot` is capped
+   at 3 requests/email/hour and 10/IP/hour (429 beyond).
+6. **Owner number removed from the repo.** The real number in `src/state.js`
+   comment examples (and the design mockup chip) replaced with the dummy
+   923001234567 family; no occurrence remains anywhere in the repo.
+7. **Static serving denies dotfiles.** Any path segment starting with `.`
+   (e.g. `/.vercel/project.json`, `/.git`) gets the SPA fallback, not contents.
+8. **Crash safety.** `unhandledRejection`/`uncaughtException` handlers log
+   and keep the multi-tenant process up; Baileys reconnect `connect()` calls
+   go through `scheduleReconnect()` with `.catch()`.
+9. **Gemini key in header.** Both `saas/server/src/ai.js` and `src/ai.js` now
+   send the key via the `x-goog-api-key` header — it no longer appears in
+   request URLs (which get logged by proxies).
+10. **Media retention.** Voice notes/photos are deleted right after
+    transcription/description, and a boot-time sweep removes anything older
+    than 24h from users' `downloads/` dirs (crash leftovers).
+- Verified locally: 28 API checks + 8 headless-Chrome UI checks, all passing
+  (admin lock/unlock incl. non-admin rejection, Host-poisoned reset link,
+  email+IP lockout, forgot cap, .bak recovery, dotfile/traversal denial,
+  clean console output, agent create + test-chat regression).
+
 ## Deploy-time checklist (for whoever ships this)
 
-- Set env: `ADMIN_EMAILS`, `APP_BASE_URL` (public site URL, for email links).
+- Set env: `ADMIN_EMAILS`, `APP_BASE_URL` (public site URL, for email links),
+  **`ADMIN_PIN`** (required for admin panel access — see Security fixes #1).
 - Optional: `RESEND_API_KEY` + `RESEND_FROM` (real email), `VAPID_PUBLIC_KEY` +
   `VAPID_PRIVATE_KEY` + `VAPID_SUBJECT` (push).
 - Point `DATA_DIR` at a persistent volume, or data still resets on redeploy.

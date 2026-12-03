@@ -1046,13 +1046,22 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
 
       <div class="card dash hidden" id="adminCard">
         <h3>Admin</h3>
-        <div id="adminBody"><p class="muted">Loading…</p></div>
-        <label for="annText">New announcement<span class="hint">Shown as a banner on every user's dashboard</span></label>
-        <div class="inline-row" style="margin-top:0">
-          <input type="text" id="annText" class="grow" placeholder="Announcement text…">
-          <button class="btn small" id="annAddBtn" type="button">Publish</button>
+        <div id="adminUnlock" class="hidden">
+          <p class="muted" style="margin-bottom:8px">Admin tools are locked. Enter the admin PIN to unlock them for this session.</p>
+          <div class="inline-row" style="margin-top:0">
+            <input type="password" id="adminPin" class="grow" placeholder="Admin PIN" autocomplete="off">
+            <button class="btn small" id="adminUnlockBtn" type="button">Unlock</button>
+          </div>
         </div>
-        <div id="annList" style="margin-top:8px"></div>
+        <div id="adminMain" class="hidden">
+          <div id="adminBody"><p class="muted">Loading…</p></div>
+          <label for="annText">New announcement<span class="hint">Shown as a banner on every user's dashboard</span></label>
+          <div class="inline-row" style="margin-top:0">
+            <input type="text" id="annText" class="grow" placeholder="Announcement text…">
+            <button class="btn small" id="annAddBtn" type="button">Publish</button>
+          </div>
+          <div id="annList" style="margin-top:8px"></div>
+        </div>
       </div>
 
       <div class="card dash">
@@ -1129,7 +1138,12 @@ async function api(path, opts = {}) {
     showAuth('login');
     throw new Error(data.error || 'Session expired — please log in again');
   }
-  if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+  if (!res.ok) {
+    const err = new Error(data.error || ('HTTP ' + res.status));
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
   return data;
 }
 
@@ -2298,11 +2312,23 @@ function renderAnnList(list) {
     ? list.map((a) => '<div class="rule"><div style="flex:1">' + esc(a.text) + '</div><span class="x" data-del-ann="' + esc(a.id) + '" title="Delete">✕</span></div>').join('')
     : '<p class="hint">No announcements.</p>';
 }
+/* The admin PIN is held only in this page variable — never in localStorage.
+   Unlocking marks the server-side session, so it lasts until logout/expiry. */
+let adminPin = '';
+function showAdminLocked() {
+  $('adminUnlock').classList.remove('hidden');
+  $('adminMain').classList.add('hidden');
+}
+function showAdminMain() {
+  $('adminUnlock').classList.add('hidden');
+  $('adminMain').classList.remove('hidden');
+}
 async function loadAdmin() {
   if (!user || !user.isAdmin) { $('adminCard').classList.add('hidden'); return; }
   $('adminCard').classList.remove('hidden');
   try {
     const d = await api('/api/admin/overview');
+    showAdminMain();
     const t = d.totals || {};
     $('adminBody').innerHTML =
       '<p class="muted" style="margin-bottom:8px">' + (t.users || 0) + ' users · ' + (t.agents || 0) + ' agents · ' + (t.messages || 0) + ' messages total</p>' +
@@ -2311,8 +2337,23 @@ async function loadAdmin() {
         '<span class="rtag' + (u.agentStatus === 'connected' ? ' g' : '') + '">' + esc(u.agentStatus) + '</span><span class="muted">' + (u.messages || 0) + ' msgs</span></div>'
       ).join('');
     renderAnnList(d.announcements || []);
-  } catch { /* ignore */ }
+  } catch (err) {
+    // Locked admin (PIN not yet entered for this session) → show the PIN form.
+    if (err && err.data && err.data.locked) { showAdminLocked(); return; }
+    /* ignore other errors */
+  }
 }
+$('adminUnlockBtn').addEventListener('click', async () => {
+  adminPin = $('adminPin').value;
+  if (!adminPin) { toast('Enter the admin PIN first', true); return; }
+  try {
+    await api('/api/admin/unlock', { method: 'POST', body: JSON.stringify({ pin: adminPin }) });
+    $('adminPin').value = '';
+    toast('Admin unlocked');
+    loadAdmin();
+  } catch (err) { toast(err.message, true); }
+});
+$('adminPin').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('adminUnlockBtn').click(); } });
 async function loadMe() {
   try {
     const d = await api('/api/me');

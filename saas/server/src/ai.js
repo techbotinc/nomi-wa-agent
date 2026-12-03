@@ -44,12 +44,12 @@ export function localReply(text) {
 const GEMINI_FALLBACKS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.5-flash'];
 
 async function geminiOnce(cfg, model, parts, systemText) {
-  const url =
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent` +
-    `?key=${cfg.geminiKey}`;
+  // The API key travels in a header, never in the URL — URLs get written
+  // into proxy/server logs, headers do not.
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.geminiKey },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: systemText }] },
       contents: [{ parts }],

@@ -34,9 +34,9 @@ const SETTINGS_FILE = path.join(ROOT, 'settings.json');
 
 // Ek number ko international format (sirf digits, country code ke sath)
 // me normalize karo. Pakistani local formats jo aam tor par likhe jate hain:
-//   "0311 0907679" / "0311-0907679" -> 923110907679  (0 ki jagah CC)
-//   "3110907679"                     -> 923110907679  (CC prefix)
-//   "+92 311 0907679"                -> 923110907679  (spaces/+ hata kar)
+//   "0300 1234567" / "0300-1234567" -> 923001234567  (0 ki jagah CC)
+//   "3001234567"                     -> 923001234567  (CC prefix)
+//   "+92 300 1234567"                -> 923001234567  (spaces/+ hata kar)
 // Baghair is normalization ke dashboard me 03 wala number kabhi match nahi
 // hota, kyunke WhatsApp se aane wala number hamesha 92 wale format me hota
 // hai — yahi asal bug tha (pehla 92 wala number chalta tha, baqi nahi).
@@ -54,7 +54,7 @@ export function normalizeNumber(v) {
 export const parseNumberList = (v) => {
   const raw = Array.isArray(v) ? v.join('\n') : String(v ?? '');
   // Sirf comma / semicolon / newline par todo — number ke ANDAR ke spaces
-  // (masalan "92 311 0907679") ko token alag nahi karna, digits nikal kar
+  // (masalan "92 300 1234567") ko token alag nahi karna, digits nikal kar
   // normalize karna hai.
   const out = raw
     .split(/[,;\n\r]+/)

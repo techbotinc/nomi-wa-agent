@@ -133,7 +133,16 @@ export class AgentInstance {
     const line = `${new Date().toISOString()} ${a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ')}`;
     this.logs.push(line);
     if (this.logs.length > LOG_LIMIT) this.logs.splice(0, this.logs.length - LOG_LIMIT);
-    console.log(`[agent ${this.userId}]`, line);
+    // Deliberately NOT mirrored to the server console: these lines contain
+    // customer message text, voice transcripts and pairing codes, which must
+    // never land in hosting-platform logs. The owner sees them in his own
+    // dashboard log view (this.logs) only.
+  }
+
+  // Reconnect scheduling with the rejection handled — a floating connect()
+  // promise rejection must not surface as an unhandled rejection.
+  scheduleReconnect(ms) {
+    setTimeout(() => { this.connect().catch((e) => this.log('Reconnect error:', e.message)); }, ms);
   }
 
   learnLid(lidDigits, pnDigits) {
@@ -500,6 +509,9 @@ export class AgentInstance {
         } else if (item.type === 'voice') {
           const buf = fs.readFileSync(item.file);
           const transcript = await transcribeVoiceNote(this.cfg, buf);
+          // The downloaded voice note is deleted as soon as it has been
+          // processed — customers' media must not pile up on the server.
+          try { fs.unlinkSync(item.file); } catch { /* ignore */ }
           if (transcript) {
             this.log(`VOICE TRANSCRIPT: ${transcript}`);
             segments.push(`[Voice note] ${transcript}`);
@@ -515,6 +527,8 @@ export class AgentInstance {
         } else if (item.type === 'image') {
           const buf = fs.readFileSync(item.file);
           const desc = await describeImage(this.cfg, buf, item.mime, item.caption || '');
+          // Same retention rule as voice notes: delete right after use.
+          try { fs.unlinkSync(item.file); } catch { /* ignore */ }
           if (desc) { this.log(`IMAGE DESC: ${desc.slice(0, 160)}`); segments.push(`[Image description] ${desc}${item.caption ? ` (caption: ${item.caption})` : ''}`); }
           else segments.push('[A photo was sent but the agent could not view it — the owner will see it himself]');
         }
@@ -643,7 +657,7 @@ export class AgentInstance {
             this.codeRequested = false; // naye socket par fresh code ayega
             this.pairingCode = null;
             this.status = 'awaiting_pairing';
-            setTimeout(() => this.connect(), 1500);
+            this.scheduleReconnect(1500);
             return;
           }
           // --- Asal kharab session (401/403/500): auth saaf karke chand fresh koshishen ---
@@ -655,7 +669,7 @@ export class AgentInstance {
               try { fs.rmSync(this.authDir, { recursive: true, force: true }); } catch { /* ignore */ }
               this.log('Session was invalid — auth cleared, fresh pairing starting (new code will appear on the dashboard)');
               this.status = 'awaiting_pairing';
-              setTimeout(() => this.connect(), 2000);
+              this.scheduleReconnect(2000);
             } else {
               this.status = 'error';
               this.log('Pairing failed repeatedly — use Restart on the dashboard or set up again. Check the number and code are correct.');
@@ -666,7 +680,7 @@ export class AgentInstance {
           this.reconnectAttempts++;
           if (this.reconnectAttempts <= 5) {
             this.status = 'awaiting_pairing';
-            setTimeout(() => this.connect(), Math.min(2000 * this.reconnectAttempts, 10000));
+            this.scheduleReconnect(Math.min(2000 * this.reconnectAttempts, 10000));
           } else {
             this.status = 'error';
             this.log(`Pairing stuck (last close code ${code ?? '?'}) — use Restart on the dashboard.`);
@@ -680,13 +694,13 @@ export class AgentInstance {
           this.codeRequested = false;
           this.pairingCode = null;
           this.status = 'awaiting_pairing';
-          setTimeout(() => this.connect(), 2000);
+          this.scheduleReconnect(2000);
           return;
         }
         this.status = 'starting';
         this.reconnectAttempts++;
         const wait = Math.min(2000 * this.reconnectAttempts, 12000);
-        setTimeout(() => this.connect(), wait);
+        this.scheduleReconnect(wait);
       }
     });
 

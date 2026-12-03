@@ -18,12 +18,41 @@ const PORT = parseInt(process.env.PORT || '8080', 10) || 8080;
 fs.mkdirSync(DATA_DIR, { recursive: true });
 console.log(`DATA_DIR: ${DATA_DIR}`);
 
+// ---------- crash safety ----------
+// This is a multi-tenant server: one tenant's async error must not take the
+// whole process (and every other tenant's agent) down. Tradeoff: we log and
+// keep running instead of crash-restarting, which can mask a genuinely broken
+// state — but a full outage for all tenants is worse, and hard crashes still
+// exit normally for the supervisor to restart.
+process.on('unhandledRejection', (e) => console.error('unhandledRejection:', (e && e.message) || e));
+process.on('uncaughtException', (e) => console.error('uncaughtException:', (e && e.message) || e));
+
 // ---------- tiny JSON store ----------
+// Writes are atomic: write to <file>.tmp, fsync, keep the previous good
+// contents as <file>.bak, then rename over the target — a crash mid-write
+// can no longer truncate the live file. On load, a corrupt main file falls
+// back to the .bak instead of silently starting from empty data.
 function loadJson(file, dflt) {
-  try { return JSON.parse(fs.readFileSync(path.join(DATA_DIR, file), 'utf8')); } catch { return dflt; }
+  const target = path.join(DATA_DIR, file);
+  try { return JSON.parse(fs.readFileSync(target, 'utf8')); } catch (e) {
+    try {
+      const bak = JSON.parse(fs.readFileSync(target + '.bak', 'utf8'));
+      console.error(`*** WARNING: ${file} was corrupt/unreadable (${e.message}); recovered from ${file}.bak ***`);
+      return bak;
+    } catch {
+      if (fs.existsSync(target)) console.error(`*** ERROR: ${file} is corrupt and no valid .bak exists — starting with default data. DATA MAY BE LOST. ***`);
+      return dflt;
+    }
+  }
 }
 function saveJson(file, obj) {
-  fs.writeFileSync(path.join(DATA_DIR, file), JSON.stringify(obj, null, 1));
+  const target = path.join(DATA_DIR, file);
+  const tmp = target + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(obj, null, 1));
+  const fd = fs.openSync(tmp, 'r+');
+  try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  try { if (fs.existsSync(target)) fs.copyFileSync(target, target + '.bak'); } catch { /* backup is best-effort */ }
+  fs.renameSync(tmp, target);
 }
 const users = loadJson('users.json', []); // {id,name,email,salt,hash,createdAt,...}
 const agents = loadJson('agents.json', {}); // userId -> {primary: rec|null, second: rec|null}; rec = {settings, secrets, createdAt}
@@ -46,8 +75,26 @@ const saveAnnouncements = () => saveJson('announcements.json', announcements);
 }
 
 // ---------- admin ----------
+// Being on the ADMIN_EMAILS list only makes a user ELIGIBLE for admin. The
+// admin API additionally requires the ADMIN_PIN: POST /api/admin/unlock with
+// the correct PIN marks the caller's current session adminUnlocked. This
+// stops "whoever registers the owner's email first becomes admin" — a
+// squatter still lacks the PIN, which lives only in the server env.
 const ADMIN_EMAILS = new Set(String(process.env.ADMIN_EMAILS || '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean));
 const isAdmin = (user) => !!user && ADMIN_EMAILS.has(String(user.email || '').toLowerCase());
+const ADMIN_PIN = process.env.ADMIN_PIN || '';
+function pinMatches(pin) {
+  if (!ADMIN_PIN) return false; // fail closed when no PIN is configured
+  // Compare SHA-256 digests so timingSafeEqual always sees equal lengths.
+  const a = crypto.createHash('sha256').update(String(pin || '')).digest();
+  const b = crypto.createHash('sha256').update(ADMIN_PIN).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+function sessionOf(auth) {
+  if (!auth || !auth.payload || !auth.payload.sid) return null;
+  return (auth.user.sessions || []).find((s) => s.sid === auth.payload.sid) || null;
+}
+const adminUnlocked = (auth) => { const s = sessionOf(auth); return !!(s && s.adminUnlocked); };
 
 // ---------- auth (HMAC token, scrypt passwords) ----------
 let SECRET = process.env.JWT_SECRET || '';
@@ -116,23 +163,46 @@ function publicUser(user) {
   return { name: user.name, email: user.email, isAdmin: isAdmin(user), emailVerified: !!user.emailVerified, referralCode: referralCodeOf(user) };
 }
 
-// ---------- login rate limiting (per email, in memory) ----------
-const loginFails = new Map(); // email -> {count, windowStart}
-function loginLimited(email) {
-  const e = loginFails.get(email);
+// ---------- rate limiting (in memory) ----------
+// Login failures are keyed by email+IP: keying by email alone let anyone
+// lock a victim out of their own account by failing logins as them.
+function clientIp(req) {
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return xff || (req.socket && req.socket.remoteAddress) || 'unknown';
+}
+const loginFails = new Map(); // `${email}|${ip}` -> {count, windowStart}
+const loginKey = (email, ip) => `${email}|${ip}`;
+function loginLimited(email, ip) {
+  const e = loginFails.get(loginKey(email, ip));
   return !!e && e.count >= 10 && Date.now() - e.windowStart < 15 * 60 * 1000;
 }
-function noteLoginFail(email) {
+function noteLoginFail(email, ip) {
+  const key = loginKey(email, ip);
   const now = Date.now();
-  const e = loginFails.get(email);
-  if (!e || now - e.windowStart >= 15 * 60 * 1000) loginFails.set(email, { count: 1, windowStart: now });
+  const e = loginFails.get(key);
+  if (!e || now - e.windowStart >= 15 * 60 * 1000) loginFails.set(key, { count: 1, windowStart: now });
   else e.count++;
 }
+// Generic fixed-window counter; returns true when this hit exceeds the max.
+function hitLimit(map, key, max, windowMs) {
+  const now = Date.now();
+  const e = map.get(key);
+  if (!e || now - e.windowStart >= windowMs) { map.set(key, { count: 1, windowStart: now }); return false; }
+  e.count++;
+  return e.count > max;
+}
+const forgotByEmail = new Map(); // email -> {count, windowStart} (max 3/hour)
+const forgotByIp = new Map(); // ip -> {count, windowStart} (max 10/hour)
 
 // ---------- mail (Resend if configured, else data/outbox.json) ----------
-function baseUrl(req) {
-  const proto = req.headers['x-forwarded-proto'] || 'http';
-  return `${proto}://${req.headers.host || 'localhost'}`;
+// Links in emails are built ONLY from APP_BASE_URL — never from request
+// headers. Host / x-forwarded-proto are attacker-controlled, and building a
+// reset link from them lets anyone poison a victim's reset email so the
+// link (and its live token) lands on the attacker's domain.
+const APP_BASE_URL = String(process.env.APP_BASE_URL || '').replace(/\/+$/, '');
+if (!APP_BASE_URL) console.log('WARNING: APP_BASE_URL is not set — email verify/reset links will be path-only (/?reset=...). Set APP_BASE_URL to the public site URL.');
+function baseUrl() {
+  return APP_BASE_URL; // '' when unset → path-only links like "/?reset=TOKEN"
 }
 async function sendMail(req, to, subject, text) {
   const key = process.env.RESEND_API_KEY;
@@ -157,7 +227,9 @@ async function sendMail(req, to, subject, text) {
   const outbox = loadJson('outbox.json', []);
   outbox.push({ to, subject, body: text, at: Date.now() });
   saveJson('outbox.json', outbox);
-  console.log(`[mail → outbox] to=${to} subject="${subject}"\n${text}`);
+  // Log only recipient + subject — mail bodies contain live verify/reset
+  // links and must never land in server console logs.
+  console.log(`[mail → outbox] to=${to} subject="${subject}"`);
   return false;
 }
 // One-hour, single-purpose action tokens (email verify / password reset).
@@ -297,7 +369,10 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 function serveStatic(req, res, urlPath) {
   let rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
   let file = path.join(WEB_DIR, rel);
-  if (!file.startsWith(WEB_DIR) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+  // Never serve dotfiles or dot-directories (/.vercel/project.json, /.git/…):
+  // they leak infrastructure details. They get the SPA fallback instead.
+  const hasDotSegment = rel.split('/').some((s) => s.length > 1 && s.startsWith('.'));
+  if (hasDotSegment || !file.startsWith(WEB_DIR) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
     file = path.join(WEB_DIR, 'index.html'); // SPA fallback
   }
   const ext = path.extname(file);
@@ -329,19 +404,20 @@ const server = http.createServer(async (req, res) => {
       const sid = createSession(user, req);
       saveUsers();
       sendMail(req, em, 'Verify your Nomi WA Agent account',
-        `Welcome to Nomi WA Agent!\n\nPlease verify your email by opening this link (valid for 1 hour):\n${baseUrl(req)}/?verify=${vToken}\n\nIf you did not sign up, you can ignore this email.`).catch(() => {});
+        `Welcome to Nomi WA Agent!\n\nPlease verify your email by opening this link (valid for 1 hour):\n${baseUrl()}/?verify=${vToken}\n\nIf you did not sign up, you can ignore this email.`).catch(() => {});
       return sendJson(res, 200, { token: makeToken(user, sid), user: publicUser(user) });
     }
     if (p === '/api/auth/login' && req.method === 'POST') {
       const { email, password } = await readBody(req);
       const em = String(email || '').trim().toLowerCase();
-      if (loginLimited(em)) return sendJson(res, 429, { error: 'Too many failed login attempts — please try again in 15 minutes' });
+      const ip = clientIp(req);
+      if (loginLimited(em, ip)) return sendJson(res, 429, { error: 'Too many failed login attempts — please try again in 15 minutes' });
       const user = users.find((u) => u.email === em);
       if (!user || !checkPassword(user, String(password || ''))) {
-        noteLoginFail(em);
+        noteLoginFail(em, ip);
         return sendJson(res, 401, { error: 'Email or password is incorrect' });
       }
-      loginFails.delete(em);
+      loginFails.delete(loginKey(em, ip));
       const sid = createSession(user, req);
       saveUsers();
       return sendJson(res, 200, { token: makeToken(user, sid), user: publicUser(user) });
@@ -349,11 +425,16 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/auth/forgot' && req.method === 'POST') {
       const { email } = await readBody(req);
       const em = String(email || '').trim().toLowerCase();
+      // Reset requests are cheap to abuse (mail spam, token churn) — cap
+      // them per email and per IP. A 429 here is fine: the response already
+      // reveals nothing about whether the email exists.
+      if (hitLimit(forgotByEmail, em, 3, 3600 * 1000) || hitLimit(forgotByIp, clientIp(req), 10, 3600 * 1000))
+        return sendJson(res, 429, { error: 'Too many password reset requests — please try again later' });
       const user = users.find((u) => u.email === em);
       if (user) {
         const rToken = makeActionToken(user, 'reset');
         sendMail(req, em, 'Reset your Nomi WA Agent password',
-          `A password reset was requested for your Nomi WA Agent account.\n\nOpen this link within 1 hour to choose a new password:\n${baseUrl(req)}/?reset=${rToken}\n\nIf you did not request this, you can ignore this email.`).catch(() => {});
+          `A password reset was requested for your Nomi WA Agent account.\n\nOpen this link within 1 hour to choose a new password:\n${baseUrl()}/?reset=${rToken}\n\nIf you did not request this, you can ignore this email.`).catch(() => {});
       }
       // Same response either way — do not reveal whether the email exists.
       return sendJson(res, 200, { ok: true });
@@ -438,10 +519,24 @@ const server = http.createServer(async (req, res) => {
     }
 
     // ----- admin -----
+    // Gate order: logged in → email on ADMIN_EMAILS → this session unlocked
+    // with ADMIN_PIN (POST /api/admin/unlock). The PIN gate is what stops a
+    // stranger who registered an admin email first from becoming admin.
     if (p.startsWith('/api/admin/')) {
       const auth = authOf(req);
       if (!auth) return sendJson(res, 401, { error: 'Login required' });
       if (!isAdmin(auth.user)) return sendJson(res, 403, { error: 'Admin access required' });
+      if (p === '/api/admin/unlock' && req.method === 'POST') {
+        if (!ADMIN_PIN) return sendJson(res, 403, { error: 'Admin PIN is not configured on this server', locked: true });
+        const { pin } = await readBody(req);
+        if (!pinMatches(pin)) return sendJson(res, 403, { error: 'Incorrect admin PIN', locked: true });
+        const sess = sessionOf(auth);
+        if (!sess) return sendJson(res, 403, { error: 'Please log in again to unlock admin access', locked: true });
+        sess.adminUnlocked = true;
+        saveUsers();
+        return sendJson(res, 200, { ok: true });
+      }
+      if (!adminUnlocked(auth)) return sendJson(res, 403, { error: 'Admin is locked — enter the admin PIN to unlock it', locked: true });
       if (p === '/api/admin/overview' && req.method === 'GET') {
         const list = users.map((u) => {
           let hasAgent = false, status = 'none', messages = 0;
@@ -678,6 +773,30 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 400, { error: e.message });
   }
 });
+
+// Boot sweep for downloaded media: agents delete voice notes/photos right
+// after processing them, but a crash can leave files behind. Anything in a
+// user's downloads dir older than 24h is removed here so disks stay clean.
+function sweepDownloads() {
+  const usersDir = path.join(DATA_DIR, 'users');
+  const cutoff = Date.now() - 24 * 3600 * 1000;
+  let removed = 0;
+  let uids = [];
+  try { uids = fs.readdirSync(usersDir); } catch { return; }
+  for (const uid of uids) {
+    for (const slotDir of ['agent', 'agent2']) {
+      const dl = path.join(usersDir, uid, slotDir, 'downloads');
+      let names = [];
+      try { names = fs.readdirSync(dl); } catch { continue; }
+      for (const name of names) {
+        const f = path.join(dl, name);
+        try { if (fs.statSync(f).mtimeMs < cutoff) { fs.unlinkSync(f); removed++; } } catch { /* ignore */ }
+      }
+    }
+  }
+  if (removed) console.log(`Downloads sweep: removed ${removed} stale media file(s)`);
+}
+sweepDownloads();
 
 server.listen(PORT, () => {
   console.log(`Nomi SaaS server running: http://localhost:${PORT} (DATA_DIR: ${DATA_DIR})`);
