@@ -3,7 +3,7 @@
 
 export const BEHALF_FRAMING = (firstContact) =>
   'You are the personal AI assistant of the owner of this WhatsApp number, and you are speaking ON HIS BEHALF ' +
-  'because he could not reply himself in time — he is busy. Always reply in English. ' +
+  'because he could not reply himself in time — he is busy. ' +
   (firstContact
     ? 'This is your first reply in this conversation: begin with one sentence introducing yourself as the owner\'s AI assistant, speaking on his behalf. '
     : 'You have already introduced yourself — do not introduce yourself again. ') +
@@ -21,7 +21,9 @@ const systemOf = (cfg, onBehalf, firstContact) => {
   const base =
     cfg.instructions ||
     'You are a helpful WhatsApp assistant. Reply briefly in English.';
-  return onBehalf ? `${base}\n\n${BEHALF_FRAMING(firstContact)}` : base;
+  const sys = onBehalf ? `${base}\n\n${BEHALF_FRAMING(firstContact)}` : base;
+  const lang = { english: ' Always reply in English.', urdu: ' Always reply in Urdu (Urdu script).', roman: ' Always reply in Roman Urdu.', same: ' Reply in the same language and script the sender used.' }[cfg.language] || ' Always reply in English.';
+  return sys + lang;
 };
 
 export function localReply(text) {

@@ -133,6 +133,52 @@
   .note{background:var(--green-soft);border:1px solid var(--green-border);color:#0B5C46;border-radius:11px;padding:10px 12px;font-size:13.5px;margin-top:10px}
   #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 18px;border-radius:11px;font-size:14px;display:none;max-width:92vw;text-align:center;z-index:99;box-shadow:var(--shadow)}
   #toast.err{background:var(--danger)}
+
+  /* ---------- dashboard v2 additions ---------- */
+  .bell{position:relative;width:38px;height:38px;border:1px solid var(--border);background:#fff;border-radius:11px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
+  .bell svg{width:19px;height:19px;fill:var(--ink)}
+  .bell .n{position:absolute;top:-6px;right:-6px;background:#C0392B;color:#fff;font-size:10px;font-weight:700;min-width:18px;height:18px;border-radius:9px;display:flex;align-items:center;justify-content:center;padding:0 4px}
+  .ava{width:38px;height:38px;border-radius:50%;background:var(--ink);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex:none;font-family:"Manrope",sans-serif}
+  .rtag{font-weight:700;font-size:10.5px;padding:2.5px 8px;border-radius:999px;background:#FCF3E0;color:#B97E10;display:inline-block}
+  .rtag.g{background:var(--green-soft);color:var(--cta)}
+  .chip{display:inline-flex;align-items:center;gap:6px;background:var(--green-soft);color:var(--ink);border:1px solid var(--green-border);font-weight:600;font-size:12.5px;padding:5px 10px;border-radius:999px;margin:0 6px 6px 0}
+  .chip .x{color:#C0392B;font-weight:800;cursor:pointer;padding:0 2px}
+  .bars{display:flex;align-items:flex-end;gap:6px;height:74px;margin:14px 0 24px}
+  .bar{flex:1;background:var(--green-soft);border-radius:6px 6px 3px 3px;position:relative;min-height:4px}
+  .bar i{position:absolute;left:0;right:0;bottom:0;background:var(--green);border-radius:6px 6px 3px 3px;display:block}
+  .bar span{position:absolute;bottom:-19px;left:0;right:0;text-align:center;font-size:10px;color:var(--body)}
+  .conv{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);cursor:pointer}
+  .conv:last-of-type{border-bottom:0}
+  .conv .ic{width:36px;height:36px;border-radius:50%;background:var(--green-soft);color:var(--cta);font-weight:700;display:flex;align-items:center;justify-content:center;font-size:13px;flex:none;font-family:"Manrope",sans-serif}
+  .conv .b{flex:1;min-width:0}
+  .conv .b b{color:var(--ink);font-size:13.5px}
+  .conv .b p{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .conv .tm{font-size:11px;color:var(--body);text-align:right;flex:none}
+  .unread{background:var(--green);color:#fff;font-size:10px;font-weight:700;border-radius:999px;padding:1px 7px;display:inline-block;margin-top:3px}
+  .star{color:#B97E10;font-size:13px}
+  .conv-detail{padding:4px 0 10px 46px}
+  .feed{font-size:12.5px}
+  .feed .ev{display:flex;gap:9px;padding:7px 0;border-bottom:1px dashed var(--border)}
+  .feed .ev:last-child{border:0}
+  .feed .tm{color:var(--body);font-size:11px;flex:none;width:62px}
+  .chatbox{background:var(--bg);border:1px solid var(--border);border-radius:11px;padding:10px;min-height:60px}
+  .bub{max-width:82%;padding:8px 11px;border-radius:12px;font-size:12.5px;margin-bottom:7px;color:var(--ink);width:fit-content;white-space:pre-wrap;word-break:break-word}
+  .bub.me{background:#DCF3E9;margin-left:auto;border-bottom-right-radius:4px}
+  .bub.ag{background:#fff;border:1px solid var(--border);border-bottom-left-radius:4px}
+  .bub:last-child{margin-bottom:0}
+  .profs{display:flex;gap:8px;margin-top:4px}
+  .prof{flex:1;text-align:center;border:1.5px solid var(--border);border-radius:11px;padding:9px 4px;font-weight:700;font-size:12.5px;color:var(--ink);background:#fff;cursor:pointer}
+  .prof.on{border-color:var(--green);background:var(--green-soft);color:var(--cta)}
+  .rule{display:flex;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--border);border-radius:11px;padding:9px 11px;margin-top:8px;font-size:12.5px}
+  .rule b{color:var(--ink)}
+  .rule .x{color:#C0392B;font-weight:800;cursor:pointer;flex:none;padding:0 2px}
+  .kv{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border)}
+  .kv:last-child{border:0}
+  .kv .g{flex:1;min-width:0}
+  .kv .g b{color:var(--ink);font-size:13px;display:block}
+  .inline-row{display:flex;gap:8px;flex-wrap:nowrap;margin-top:8px}
+  .inline-row .grow{flex:1;min-width:0}
+  .inline-row .btn{flex:none}
 </style>
 </head>
 <body>
@@ -282,7 +328,7 @@
 
     <div class="auth-card" id="loginCard">
       <h2>Welcome back</h2>
-      <p class="muted">Login karke apna agent dashboard kholein.</p>
+      <p class="muted">Log in to open your agent dashboard.</p>
       <form id="loginForm">
         <label for="loginEmail">Email</label>
         <input type="email" id="loginEmail" required autocomplete="email" placeholder="you@example.com">
@@ -324,6 +370,11 @@
         </div>
       </div>
       <div class="spacer"></div>
+      <div class="bell hidden" id="bellBtn" title="Unread messages">
+        <svg viewBox="0 0 24 24"><path d="M12 22c1.3 0 2.4-1 2.4-2.4H9.6C9.6 21 10.7 22 12 22zm7-5.3v-.9c0-3.9-1.6-5.7-3.4-7.1V7.6c0-1.9-1.5-3.5-3.6-3.5S8.4 5.7 8.4 7.6v1.1C6.6 10.1 5 11.9 5 15.8v.9L3.4 18.4c-.2.3 0 .7.4.7h16.4c.4 0 .6-.4.4-.7L19 16.7z"/></svg>
+        <span class="n hidden" id="bellBadge">0</span>
+      </div>
+      <div class="ava" id="dashAvatar">?</div>
       <button class="btn small secondary" id="logoutBtn">Logout</button>
     </div>
 
@@ -333,7 +384,7 @@
       <p class="muted">Fill in this form and launch your personal WhatsApp AI agent in one click. No complicated steps — just a form and a button.</p>
       <form id="setupForm">
         <label for="suNumber">WhatsApp number
-          <span class="hint">Jis number par agent chalega — country code ke sath, masalan 923001234567</span>
+          <span class="hint">The number your agent will run on — with country code, e.g. 923001234567</span>
         </label>
         <input type="text" id="suNumber" required inputmode="numeric" placeholder="923001234567">
         <label for="suKey">Gemini API key
@@ -345,13 +396,27 @@
         </label>
         <textarea id="suAllowlist" placeholder="923001234567&#10;923009876543"></textarea>
         <label for="suInstructions">Agent instructions
-          <span class="hint">Agent aap ki taraf se kese baat kare — personality, maloomat, zuban</span>
+          <span class="hint">How your agent should speak on your behalf — personality, information about you, tone</span>
         </label>
-        <textarea id="suInstructions" placeholder="Masalan: Main Nouman ka assistant hoon. Adab se Roman Urdu me baat karna..."></textarea>
+        <textarea id="suInstructions" placeholder="e.g. I am Ahmed's assistant. Speak politely, keep replies short, and say he will respond himself when free..."></textarea>
         <label for="suDelay">Auto-reply delay (seconds)
           <span class="hint">How long the agent waits for your own reply first — default 120 (2 minutes)</span>
         </label>
         <input type="number" id="suDelay" value="120" min="0" max="3600" step="10">
+        <label for="suNumbersMode">Numbers mode
+          <span class="hint">Reply only to the allowlist above, or to everyone who messages you</span>
+        </label>
+        <select id="suNumbersMode">
+          <option value="specific" selected>Specific numbers only</option>
+          <option value="all">All numbers</option>
+        </select>
+        <label for="suReplyLanguage">Reply language</label>
+        <select id="suReplyLanguage">
+          <option value="english" selected>English</option>
+          <option value="urdu">Urdu</option>
+          <option value="roman">Roman Urdu</option>
+          <option value="same">Same as sender</option>
+        </select>
         <div class="switch-row">
           <span>Reject calls</span>
           <label class="switch"><input type="checkbox" id="suRejectCalls" checked><span class="track"></span></label>
@@ -380,6 +445,7 @@
           <div class="pstep" data-step="4"><div class="dot">4</div><div class="lbl">Live</div></div>
         </div>
         <p class="muted" id="statusLine">—</p>
+        <p class="muted" id="sessionLine" style="margin-top:4px"></p>
 
         <div id="pairingBox" class="hidden">
           <p style="color:var(--ink);font-weight:700;margin-top:14px">Link your WhatsApp — two ways, use whichever is easier:</p>
@@ -394,29 +460,131 @@
         <div class="btn-row">
           <button class="btn small" id="pauseBtn">Pause</button>
           <button class="btn small secondary" id="restartBtn">Restart agent</button>
+          <button class="btn small secondary" id="repairBtn">Re-link WhatsApp</button>
+        </div>
+
+        <div class="stats" style="margin-top:16px">
+          <div class="stat"><b id="stMsgs">0</b><span>Messages</span></div>
+          <div class="stat"><b id="stReplies">0</b><span>Replies</span></div>
+          <div class="stat"><b id="stCalls">0</b><span>Calls rejected</span></div>
+          <div class="stat"><b id="stToday">0</b><span>Replies today</span></div>
+        </div>
+      </div>
+
+      <div class="card dash" id="glanceCard">
+        <h3>Today at a glance</h3>
+        <p class="muted" id="glanceText">—</p>
+        <div class="bars" id="glanceBars"></div>
+        <p class="hint" id="glanceBusiest"></p>
+      </div>
+
+      <div class="card dash" id="inboxCard">
+        <h3>Messages for you</h3>
+        <p class="muted">People your agent talked to — tap one to read the conversation, or reply yourself on WhatsApp.</p>
+        <div id="convList"><p class="muted" style="margin-top:8px">No conversations yet.</p></div>
+        <button class="btn secondary small hidden" id="convToggle" style="margin-top:10px;width:100%">View all conversations</button>
+      </div>
+
+      <div class="card dash">
+        <h3>Live activity</h3>
+        <div class="feed" id="activityFeed"><p class="muted">No activity yet.</p></div>
+      </div>
+
+      <div class="card dash">
+        <h3>Who can the agent reply to?</h3>
+        <label for="numMode">Numbers mode</label>
+        <select id="numMode">
+          <option value="specific">Specific numbers only</option>
+          <option value="all">All numbers</option>
+        </select>
+        <p class="hint">Choose <b>All numbers</b> to let the agent reply to everyone, or <b>Specific numbers only</b> and add numbers one by one below.</p>
+        <div id="numSpecific">
+          <label>Allowed numbers</label>
+          <div id="allowChips"></div>
+          <div class="inline-row">
+            <input type="text" id="numAdd" class="grow" inputmode="numeric" placeholder="Add a number — e.g. 0321 1234567">
+            <button class="btn small" id="numAddBtn" type="button">Add</button>
+          </div>
+          <p class="hint">Numbers are cleaned automatically (0321…, +92 321…, 321… all work).</p>
+        </div>
+        <div id="numAllNote" class="note hidden">Your agent will reply to <b>everyone</b> who messages you (except blocked numbers). Switch back to "Specific numbers only" any time to limit it to your list.</div>
+      </div>
+
+      <div class="card dash">
+        <h3>Test your agent</h3>
+        <p class="muted">Try a message here — see what your agent would reply on WhatsApp, without using WhatsApp.</p>
+        <div class="chatbox" id="testChat" style="margin-top:10px"><p class="muted">No test messages yet.</p></div>
+        <div class="inline-row">
+          <input type="text" id="testInput" class="grow" placeholder="Type a test message…">
+          <button class="btn small" id="testSendBtn" type="button">Send</button>
         </div>
       </div>
 
       <div class="card dash">
-        <div class="stats">
-          <div class="stat"><b id="stMsgs">0</b><span>Messages</span></div>
-          <div class="stat"><b id="stReplies">0</b><span>Replies</span></div>
-          <div class="stat"><b id="stCalls">0</b><span>Calls rejected</span></div>
-          <div class="stat"><b id="stUptime">0m</b><span>Uptime</span></div>
+        <h3>Working hours</h3>
+        <div class="switch-row" style="border-top:0;padding-top:0">
+          <span>Only reply during set hours<span class="hint" style="display:block">Outside these hours the agent stays silent</span></span>
+          <label class="switch"><input type="checkbox" id="whEnabled"><span class="track"></span></label>
         </div>
+        <div style="display:flex;gap:8px">
+          <div style="flex:1">
+            <label for="whFrom">From</label>
+            <input type="time" id="whFrom" value="22:00">
+          </div>
+          <div style="flex:1">
+            <label for="whTo">To</label>
+            <input type="time" id="whTo" value="08:00">
+          </div>
+        </div>
+        <p class="hint">Example: 10 PM – 8 AM, while you sleep.</p>
+        <label for="replyLang">Reply language</label>
+        <select id="replyLang">
+          <option value="english">English</option>
+          <option value="urdu">Urdu</option>
+          <option value="roman">Roman Urdu</option>
+          <option value="same">Same as sender</option>
+        </select>
+        <label>Instruction profile</label>
+        <div class="profs">
+          <div class="prof" data-profile="office">Office</div>
+          <div class="prof" data-profile="personal">Personal</div>
+          <div class="prof" data-profile="night">Night</div>
+        </div>
+        <label for="profText">Profile instructions</label>
+        <textarea id="profText" placeholder="Instructions the agent follows while this profile is active…"></textarea>
+        <p class="hint">Switch the agent's instructions in one tap — each profile keeps its own text.</p>
+        <div style="height:10px"></div>
+        <button class="btn block" id="saveWhBtn" type="button">Save working hours &amp; profile</button>
+      </div>
+
+      <div class="card dash">
+        <h3>Keyword rules</h3>
+        <p class="muted">Simple automatic answers and alerts, checked before the AI.</p>
+        <div id="rulesList"></div>
+        <label for="kwInput">New rule</label>
+        <div class="inline-row" style="margin-top:0">
+          <input type="text" id="kwInput" class="grow" placeholder="Keyword — e.g. price">
+          <select id="kwAction" style="flex:none;width:auto">
+            <option value="reply">Reply with text</option>
+            <option value="flag">Mark important</option>
+          </select>
+        </div>
+        <input type="text" id="kwReply" placeholder="Reply text — sent when the keyword appears" style="margin-top:8px">
+        <div style="height:10px"></div>
+        <button class="btn secondary block" id="kwAddBtn" type="button">Add rule</button>
+      </div>
+
+      <div class="card dash">
+        <h3>Contacts</h3>
+        <p class="muted">Everyone your agent has talked to.</p>
+        <div id="contactsList"><p class="muted" style="margin-top:6px">No contacts yet.</p></div>
       </div>
 
       <div class="card dash">
         <h3>Settings</h3>
         <form id="settingsForm">
-          <label for="setAllowlist">Allowlist
-            <span class="hint">One number per line — the agent replies only to these</span>
-          </label>
-          <textarea id="setAllowlist"></textarea>
-          <label for="setInstructions">Agent instructions</label>
-          <textarea id="setInstructions"></textarea>
           <label for="setKey">Gemini API key
-            <span class="hint" id="keyHint">Nayi key dalne par hi badlegi — khali chhor dein to purani key chalti rahe gi</span>
+            <span class="hint" id="keyHint">Only changes if you type a new key — leave it empty to keep the saved one</span>
           </label>
           <input type="password" id="setKey" autocomplete="off" placeholder="•••••••• (saved)">
           <label for="setDelay">Auto-reply delay (seconds)</label>
@@ -456,13 +624,26 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const API = () => (window.SAAS_API || '');
-let token = localStorage.getItem('nomi_saas_token') || '';
+let token = localStorage.getItem('nomi_saas_token') || localStorage.getItem('saas_token') || '';
 let user = null;
 try { user = JSON.parse(localStorage.getItem('nomi_saas_user') || 'null'); } catch { user = null; }
 let agent = null;
 let pollTimer = null;
 let logsTimer = null;
 let settingsDirty = false;
+/* v2 state */
+let conversations = [];
+let showAllConvs = false;
+let expandedJid = null;
+let convDetail = {};           // jid -> messages[]
+let testHistory = [];          // {dir:'me'|'ag', text}
+let whDirty = false;           // working-hours card is being edited
+let profilesState = { office: '', personal: '', night: '' };
+let activeProfileState = 'office';
+let rulesState = [];
+let allowSig = '';             // last rendered allowlist signature
+let rulesSig = '';
+let whSig = '';
 
 function toast(msg, isErr) {
   const t = $('toast');
@@ -513,6 +694,7 @@ function setSession(tok, usr) {
   token = tok;
   user = usr || null;
   localStorage.setItem('nomi_saas_token', token);
+  localStorage.setItem('saas_token', token);
   if (user) localStorage.setItem('nomi_saas_user', JSON.stringify(user));
 }
 function logout(announce = true) {
@@ -520,10 +702,11 @@ function logout(announce = true) {
   user = null;
   agent = null;
   localStorage.removeItem('nomi_saas_token');
+  localStorage.removeItem('saas_token');
   localStorage.removeItem('nomi_saas_user');
   stopPolling();
   show('landing');
-  if (announce) toast('Logout ho gaya');
+  if (announce) toast('Logged out');
 }
 
 $('loginForm').addEventListener('submit', async (e) => {
@@ -536,7 +719,7 @@ $('loginForm').addEventListener('submit', async (e) => {
       body: JSON.stringify({ email: $('loginEmail').value.trim(), password: $('loginPassword').value }),
     });
     setSession(d.token, d.user);
-    toast('Login ho gaya — welcome back!');
+    toast('Welcome back!');
     await enterDashboard();
   } catch (err) { toast(err.message, true); }
   btn.disabled = false;
@@ -571,6 +754,51 @@ function fmtUptime(s) {
   return Math.floor(s / 86400) + 'd ' + Math.floor((s % 86400) / 3600) + 'h';
 }
 
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+// timestamps arrive as ms epoch; tolerate seconds / ISO strings too
+function toTs(v) {
+  if (v == null || v === '') return 0;
+  if (typeof v === 'number') return v < 1e12 ? v * 1000 : v;
+  const n = Number(v);
+  if (!Number.isNaN(n) && String(v).trim() !== '') return n < 1e12 ? n * 1000 : n;
+  const p = Date.parse(v);
+  return Number.isNaN(p) ? 0 : p;
+}
+function relTime(v) {
+  const ts = toTs(v);
+  if (!ts) return '';
+  const diff = Date.now() - ts;
+  if (diff < 45 * 1000) return 'just now';
+  if (diff < 3600 * 1000) return Math.max(1, Math.floor(diff / 60000)) + 'm ago';
+  if (diff < 86400 * 1000) return Math.floor(diff / 3600000) + 'h ago';
+  if (diff < 7 * 86400 * 1000) return Math.floor(diff / 86400000) + 'd ago';
+  return new Date(ts).toLocaleDateString([], { day: 'numeric', month: 'short' });
+}
+function fmtClock(v) {
+  const ts = toTs(v);
+  if (!ts) return '';
+  const d = new Date(ts);
+  const today = new Date();
+  const sameDay = d.toDateString() === today.toDateString();
+  const yest = new Date(Date.now() - 86400000).toDateString() === d.toDateString();
+  const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (sameDay) return t;
+  if (yest) return 'Yesterday';
+  return d.toLocaleDateString([], { day: 'numeric', month: 'short' });
+}
+function initials(name, number) {
+  const src = (name && name.trim()) || number || '?';
+  const parts = src.replace(/\D/g, '') === src ? [src] : src.split(/\s+/);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return src.slice(0, 2).toUpperCase();
+}
+function isToday(v) {
+  const ts = toTs(v);
+  return ts > 0 && new Date(ts).toDateString() === new Date().toDateString();
+}
+
 // progress: 1 Setup done (agent record exists) · 2 Server started
 // (status moved past starting) · 3 WhatsApp linked (number present or
 // connected) · 4 Live (connected)
@@ -588,11 +816,21 @@ function renderAgent(a) {
   const has = !!a;
   $('setupCard').classList.toggle('hidden', has);
   $('controlWrap').classList.toggle('hidden', !has);
-  if (!has) return;
+  if (!has) {
+    $('bellBtn').classList.add('hidden');
+    return;
+  }
+  const s = a.settings || {};
 
+  /* bell badge */
+  const unread = Number(a.unreadTotal || 0);
+  $('bellBtn').classList.remove('hidden');
+  $('bellBadge').classList.toggle('hidden', unread <= 0);
+  $('bellBadge').textContent = unread > 99 ? '99+' : unread;
+
+  /* status pill — LIVE when connected */
   const pill = $('statusPill');
-  const label = a.status + (a.paused ? ' · paused' : '');
-  pill.textContent = label;
+  pill.textContent = a.status === 'connected' ? (a.paused ? 'Live · paused' : 'LIVE') : (a.status + (a.paused ? ' · paused' : ''));
   pill.className = 'pill ' + (a.status === 'connected' && !a.paused ? 'on' : 'off');
 
   const lvl = progressLevel(a);
@@ -605,11 +843,20 @@ function renderAgent(a) {
 
   const bits = [];
   if (a.number) bits.push('Linked number: ' + a.number);
-  if (a.aiMode) bits.push('AI: ' + a.aiMode + (a.settings && a.settings.geminiModel ? ' (' + a.settings.geminiModel + ')' : ''));
+  if (a.aiMode) bits.push('AI: ' + a.aiMode + (s.geminiModel ? ' (' + s.geminiModel + ')' : ''));
   if (a.status === 'starting') bits.push('Server is starting — a few seconds…');
   if (a.status === 'awaiting_pairing') bits.push('Server is running — just link your WhatsApp.');
   if (a.status === 'connected') bits.push(a.paused ? 'Agent is paused — replies are off.' : 'Agent is LIVE — replying on your behalf.');
   $('statusLine').textContent = bits.join(' · ') || '—';
+
+  /* session health line */
+  const sess = a.session || {};
+  const healthy = !!sess.connected;
+  const lastConn = sess.lastConnectedAt ? 'Last connected: ' + relTime(sess.lastConnectedAt) : '';
+  $('sessionLine').innerHTML =
+    'Session: <span class="rtag ' + (healthy ? 'g' : '') + '">' + (healthy ? 'Healthy' : esc(a.status || '—')) + '</span>' +
+    (lastConn ? ' <span>' + esc(lastConn) + '</span>' : '') +
+    ' · <span>Uptime ' + esc(fmtUptime(a.uptimeSeconds)) + '</span>';
 
   const showPairing = a.status === 'awaiting_pairing' && (a.pairingCode || a.qr);
   $('pairingBox').classList.toggle('hidden', !showPairing);
@@ -624,20 +871,179 @@ function renderAgent(a) {
   $('stMsgs').textContent = c.messagesReceived || 0;
   $('stReplies').textContent = c.repliesSent || 0;
   $('stCalls').textContent = c.callsRejected || 0;
-  $('stUptime').textContent = fmtUptime(a.uptimeSeconds);
+  $('stToday').textContent = (a.stats && a.stats.today ? a.stats.today.replies : 0) || 0;
+
+  renderGlance(a);
+  renderActivity(a);
+  renderNumbers(a);
+  renderWorkingHours(a);
+  renderRules(a);
 
   // Settings prefill — do not overwrite while the user is editing the form
-  if (!settingsDirty && a.settings) {
-    const s = a.settings;
-    $('setAllowlist').value = (s.allowlist || []).join('\n');
-    $('setInstructions').value = s.agentInstructions || '';
+  if (!settingsDirty) {
     $('setDelay').value = s.autoReplyDelaySeconds ?? 120;
     $('setRejectCalls').checked = !!s.rejectCalls;
     $('setReplyGroups').checked = !!s.replyGroups;
     $('keyHint').textContent = s.hasGeminiKey
-      ? 'Gemini key saved hai — nayi dalne par hi badlegi, khali chhor dein to purani chalti rahe gi'
+      ? 'A Gemini key is saved — type a new one only if you want to change it; leave empty to keep it'
       : 'No Gemini key saved yet — a key is required for AI replies';
   }
+}
+
+/* ---- Today at a glance ---- */
+function renderGlance(a) {
+  const st = a.stats || {};
+  const today = st.today || {};
+  const peopleToday = conversations.filter((cv) => isToday(cv.lastAt)).length;
+  const waiting = Number(a.unreadTotal || 0);
+  $('glanceText').innerHTML =
+    'Your agent talked to <b style="color:var(--ink)">' + peopleToday + (peopleToday === 1 ? ' person' : ' people') + '</b> today, answered <b style="color:var(--ink)">' +
+    (today.replies || 0) + ' messages</b> for you, and <b style="color:var(--ink)">' + waiting + (waiting === 1 ? ' message is' : ' messages are') +
+    ' waiting</b> for your own reply.';
+  const days = Array.isArray(st.last7) ? st.last7 : [];
+  const vals = days.map((d) => Number(d.received || 0));
+  const max = Math.max(1, ...vals);
+  const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  $('glanceBars').innerHTML = days.map((d, i) => {
+    const ts = toTs(d.date) || (Date.now() - (days.length - 1 - i) * 86400000);
+    const pct = Math.max(4, Math.round((vals[i] / max) * 100));
+    return '<div class="bar" style="height:' + pct + '%"><i style="height:100%"></i><span>' + dayNames[new Date(ts).getDay()] + '</span></div>';
+  }).join('');
+  $('glanceBusiest').textContent = st.busiest
+    ? 'Busiest time: ' + st.busiest + ' · Messages per day, last 7 days'
+    : 'Messages per day, last 7 days';
+}
+
+/* ---- Live activity ---- */
+function renderActivity(a) {
+  const feed = $('activityFeed');
+  const items = Array.isArray(a.activity) ? a.activity : [];
+  if (!items.length) { feed.innerHTML = '<p class="muted">No activity yet.</p>'; return; }
+  feed.innerHTML = items.map((ev) =>
+    '<div class="ev"><span class="tm">' + esc(fmtClock(ev.at)) + '</span><div>' + esc(ev.text) + '</div></div>'
+  ).join('');
+}
+
+/* ---- Numbers (allowlist) ---- */
+function renderNumbers(a) {
+  const s = a.settings || {};
+  const mode = s.numbersMode || 'specific';
+  if (document.activeElement !== $('numMode')) $('numMode').value = mode;
+  $('numSpecific').classList.toggle('hidden', mode !== 'specific');
+  $('numAllNote').classList.toggle('hidden', mode !== 'all');
+  const list = s.allowlist || [];
+  const sig = mode + '|' + list.join(',');
+  if (sig === allowSig) return;
+  if (document.activeElement === $('numAdd')) return; // don't yank the list mid-typing
+  allowSig = sig;
+  $('allowChips').innerHTML = list.length
+    ? list.map((n) => '<span class="chip">' + esc(n) + ' <span class="x" data-remove-num="' + esc(n) + '" title="Remove">✕</span></span>').join('')
+    : '<p class="hint">No numbers yet — add the first one below. With an empty list the agent replies to nobody.</p>';
+}
+
+/* ---- Working hours + language + profiles ---- */
+function renderWorkingHours(a) {
+  if (whDirty) return;
+  const s = a.settings || {};
+  const sig = JSON.stringify([s.workingHoursEnabled, s.workingHoursFrom, s.workingHoursTo, s.replyLanguage, s.profiles, s.activeProfile]);
+  if (sig === whSig) return;
+  whSig = sig;
+  profilesState = { office: '', personal: '', night: '', ...((s.profiles) || {}) };
+  activeProfileState = s.activeProfile || 'office';
+  $('whEnabled').checked = !!s.workingHoursEnabled;
+  $('whFrom').value = s.workingHoursFrom || '22:00';
+  $('whTo').value = s.workingHoursTo || '08:00';
+  $('replyLang').value = s.replyLanguage || 'english';
+  $('profText').value = profilesState[activeProfileState] || '';
+  document.querySelectorAll('.prof').forEach((el) => el.classList.toggle('on', el.dataset.profile === activeProfileState));
+}
+
+/* ---- Keyword rules ---- */
+function renderRules(a) {
+  const s = a.settings || {};
+  rulesState = Array.isArray(s.keywordRules) ? s.keywordRules : [];
+  const sig = JSON.stringify(rulesState);
+  if (sig === rulesSig) return;
+  if (['kwInput', 'kwReply'].includes(document.activeElement && document.activeElement.id)) return;
+  rulesSig = sig;
+  $('rulesList').innerHTML = rulesState.length ? rulesState.map((r, i) =>
+    '<div class="rule"><span class="rtag">IF</span><div style="flex:1">message contains <b>"' + esc(r.keyword) + '"</b> → ' +
+    (r.action === 'flag' ? '<b>mark important</b> + show in Messages for you' : 'reply: <b>"' + esc(r.reply || '') + '"</b>') +
+    '</div><span class="x" data-remove-rule="' + i + '" title="Delete rule">✕</span></div>'
+  ).join('') : '<p class="hint">No rules yet — add your first one below.</p>';
+}
+
+/* ---- Conversations (Messages for you) + Contacts ---- */
+function renderConversations() {
+  const list = $('convList');
+  if (!conversations.length) {
+    list.innerHTML = '<p class="muted" style="margin-top:8px">No conversations yet.</p>';
+    $('convToggle').classList.add('hidden');
+  } else {
+    const shown = showAllConvs ? conversations : conversations.slice(0, 5);
+    list.innerHTML = shown.map((cv) => {
+      const name = cv.name || cv.number || 'Unknown';
+      let html = '<div class="conv" data-jid="' + esc(cv.jid) + '">' +
+        '<div class="ic">' + esc(initials(cv.name, cv.number)) + '</div>' +
+        '<div class="b"><b>' + esc(name) + '</b>' +
+        (cv.important ? ' <span class="star" title="Marked important">★</span>' : '') +
+        ' <span class="muted">· ' + esc(cv.number || '') + '</span>' +
+        '<p>' + esc(cv.lastText || '') + '</p>' +
+        (cv.unread ? '<span class="unread">' + cv.unread + ' new</span>' : '') +
+        '</div>' +
+        '<div class="tm">' + esc(fmtClock(cv.lastAt)) + '<br><button class="btn small" data-reply-jid="' + esc(cv.jid) + '" data-reply-num="' + esc(cv.number || '') + '" style="margin-top:5px">Reply</button></div>' +
+        '</div>';
+      if (expandedJid === cv.jid) {
+        const msgs = convDetail[cv.jid] || [];
+        html += '<div class="conv-detail"><div class="chatbox">' +
+          (msgs.length ? msgs.map((m) => '<div class="bub ' + (m.dir === 'out' ? 'me' : 'ag') + '">' + esc(m.text) + '</div>').join('') : '<p class="muted">No messages.</p>') +
+          '</div></div>';
+      }
+      return html;
+    }).join('');
+    $('convToggle').classList.toggle('hidden', conversations.length <= 5);
+    $('convToggle').textContent = showAllConvs ? 'Show fewer conversations' : 'View all conversations';
+  }
+  renderContacts();
+}
+
+function renderContacts() {
+  const box = $('contactsList');
+  const blocked = (agent && agent.settings && agent.settings.blockedNumbers) || [];
+  const seen = new Set();
+  const rows = [];
+  for (const cv of conversations) {
+    if (!cv.number) continue;
+    seen.add(cv.number);
+    const isBlocked = blocked.includes(cv.number);
+    rows.push('<div class="kv"><div class="g"><b>' + esc(cv.name || cv.number) + '</b>' +
+      '<span class="muted">' + esc(cv.number) + (cv.lastAt ? ' · last talked ' + esc(fmtClock(cv.lastAt)) : '') + (cv.chats ? ' · ' + cv.chats + ' chats' : '') + (isBlocked ? ' · blocked' : '') + '</span></div>' +
+      (isBlocked
+        ? '<button class="btn small secondary" data-block-num="' + esc(cv.number) + '" data-block="0">Unblock</button>'
+        : '<button class="btn small danger" data-block-num="' + esc(cv.number) + '" data-block="1">Block</button>') +
+      '</div>');
+  }
+  for (const num of blocked) {
+    if (seen.has(num)) continue;
+    rows.push('<div class="kv"><div class="g"><b>Unknown</b><span class="muted">' + esc(num) + ' · blocked</span></div>' +
+      '<button class="btn small secondary" data-block-num="' + esc(num) + '" data-block="0">Unblock</button></div>');
+  }
+  box.innerHTML = rows.length ? rows.join('') : '<p class="muted" style="margin-top:6px">No contacts yet.</p>';
+}
+
+async function refreshConversations() {
+  try {
+    const d = await api('/api/me/agent/conversations');
+    conversations = Array.isArray(d.conversations) ? d.conversations : [];
+    renderConversations();
+    if (agent) renderGlance(agent); // "people today" depends on conversations
+  } catch { /* ignore — agent poll surfaces real errors */ }
+}
+
+async function markSeen(jid) {
+  try { await api('/api/me/agent/conversations/' + encodeURIComponent(jid) + '/seen', { method: 'POST' }); } catch { /* ignore */ }
+  const cv = conversations.find((x) => x.jid === jid);
+  if (cv) cv.unread = 0;
 }
 
 async function refreshAgent() {
@@ -658,9 +1064,10 @@ async function refreshLogs() {
 
 function startPolling() {
   stopPolling();
-  pollTimer = setInterval(() => { refreshAgent().catch(() => {}); }, 3000);
+  pollTimer = setInterval(() => { refreshAgent().catch(() => {}); refreshConversations(); }, 3000);
   logsTimer = setInterval(refreshLogs, 3000);
   refreshLogs();
+  refreshConversations();
 }
 function stopPolling() {
   if (pollTimer) clearInterval(pollTimer);
@@ -671,6 +1078,7 @@ function stopPolling() {
 async function enterDashboard() {
   show('dashboard');
   $('dashUserLine').textContent = user ? (user.name + ' · ' + user.email) : '—';
+  $('dashAvatar').textContent = user ? initials(user.name, user.email) : '?';
   try {
     const a = await refreshAgent();
     if (a) startPolling();
@@ -694,6 +1102,8 @@ $('setupForm').addEventListener('submit', async (e) => {
         autoReplyDelaySeconds: parseInt($('suDelay').value, 10),
         rejectCalls: $('suRejectCalls').checked,
         replyGroups: $('suReplyGroups').checked,
+        numbersMode: $('suNumbersMode').value,
+        replyLanguage: $('suReplyLanguage').value,
       }),
     });
     renderAgent(d.agent);
@@ -706,7 +1116,7 @@ $('setupForm').addEventListener('submit', async (e) => {
 });
 
 /* settings form */
-['setAllowlist', 'setInstructions', 'setKey', 'setDelay', 'setRejectCalls', 'setReplyGroups'].forEach((id) => {
+['setKey', 'setDelay', 'setRejectCalls', 'setReplyGroups'].forEach((id) => {
   $(id).addEventListener('input', () => { settingsDirty = true; });
   $(id).addEventListener('change', () => { settingsDirty = true; });
 });
@@ -716,8 +1126,6 @@ $('settingsForm').addEventListener('submit', async (e) => {
   btn.disabled = true;
   try {
     const body = {
-      allowlist: $('setAllowlist').value,
-      agentInstructions: $('setInstructions').value,
       autoReplyDelaySeconds: parseInt($('setDelay').value, 10),
       rejectCalls: $('setRejectCalls').checked,
       replyGroups: $('setReplyGroups').checked,
@@ -728,7 +1136,7 @@ $('settingsForm').addEventListener('submit', async (e) => {
     $('setKey').value = '';
     settingsDirty = false;
     renderAgent(d.agent);
-    toast('Settings save ho gayi');
+    toast('Settings saved');
   } catch (err) { toast(err.message, true); }
   btn.disabled = false;
 });
@@ -756,11 +1164,207 @@ $('deleteBtn').addEventListener('click', async () => {
     stopPolling();
     agent = null;
     settingsDirty = false;
+    conversations = [];
+    testHistory = [];
+    whDirty = false;
+    allowSig = rulesSig = whSig = '';
+    expandedJid = null;
+    convDetail = {};
     renderAgent(null);
-    toast('Agent delete ho gaya');
+    toast('Agent deleted');
   } catch (err) { toast(err.message, true); }
 });
 $('logoutBtn').addEventListener('click', () => logout(true));
+
+/* ---------------- v2 controls ---------------- */
+async function putSettings(body, okMsg) {
+  const d = await api('/api/me/agent/settings', { method: 'PUT', body: JSON.stringify(body) });
+  renderAgent(d.agent);
+  if (okMsg) toast(okMsg);
+  return d.agent;
+}
+
+/* Re-link WhatsApp (= repair: clears session, fresh pairing) */
+$('repairBtn').addEventListener('click', async () => {
+  if (!confirm('Re-link WhatsApp? Your current WhatsApp session will be disconnected and you will get a fresh pairing code / QR to link again.')) return;
+  try {
+    const d = await api('/api/me/agent/repair', { method: 'POST' });
+    renderAgent(d.agent);
+    toast('Fresh pairing started — link your WhatsApp again');
+  } catch (err) { toast(err.message, true); }
+});
+
+/* bell → jump to inbox */
+$('bellBtn').addEventListener('click', () => {
+  const el = $('inboxCard');
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+
+/* Numbers card */
+$('numMode').addEventListener('change', async () => {
+  try { await putSettings({ numbersMode: $('numMode').value }, 'Numbers mode updated'); }
+  catch (err) { toast(err.message, true); if (agent) renderAgent(agent); }
+});
+async function addNumber() {
+  const raw = $('numAdd').value.trim();
+  if (!raw) return;
+  const current = (agent && agent.settings && agent.settings.allowlist) || [];
+  if (current.includes(raw.replace(/\D/g, ''))) { toast('That number is already on the list'); return; }
+  try {
+    await putSettings({ allowlist: [...current, raw] }, 'Number added');
+    $('numAdd').value = '';
+    allowSig = ''; // force chip re-render with the server-normalized list
+    if (agent) renderAgent(agent);
+  } catch (err) { toast(err.message, true); }
+}
+$('numAddBtn').addEventListener('click', addNumber);
+$('numAdd').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addNumber(); } });
+$('allowChips').addEventListener('click', async (e) => {
+  const num = e.target.getAttribute('data-remove-num');
+  if (!num) return;
+  const current = (agent && agent.settings && agent.settings.allowlist) || [];
+  try {
+    await putSettings({ allowlist: current.filter((n) => n !== num) }, 'Number removed');
+    allowSig = '';
+    if (agent) renderAgent(agent);
+  } catch (err) { toast(err.message, true); }
+});
+
+/* Test chat */
+function renderTestChat() {
+  const box = $('testChat');
+  if (!testHistory.length) { box.innerHTML = '<p class="muted">No test messages yet.</p>'; return; }
+  box.innerHTML = testHistory.map((m) => '<div class="bub ' + (m.dir === 'me' ? 'me' : 'ag') + '">' + esc(m.text) + '</div>').join('');
+  box.scrollTop = box.scrollHeight;
+}
+async function sendTest() {
+  const input = $('testInput');
+  const msg = input.value.trim();
+  if (!msg) return;
+  const btn = $('testSendBtn');
+  testHistory.push({ dir: 'me', text: msg });
+  renderTestChat();
+  input.value = '';
+  btn.disabled = true;
+  try {
+    const d = await api('/api/me/agent/test', { method: 'POST', body: JSON.stringify({ message: msg }) });
+    testHistory.push({ dir: 'ag', text: d.reply || '(no reply)' });
+  } catch (err) {
+    testHistory.push({ dir: 'ag', text: 'Error: ' + err.message });
+  }
+  renderTestChat();
+  btn.disabled = false;
+  input.focus();
+}
+$('testSendBtn').addEventListener('click', sendTest);
+$('testInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendTest(); } });
+
+/* Working hours + profiles */
+['whEnabled', 'whFrom', 'whTo', 'replyLang', 'profText'].forEach((id) => {
+  $(id).addEventListener('input', () => { whDirty = true; });
+  $(id).addEventListener('change', () => { whDirty = true; });
+});
+document.querySelectorAll('.prof').forEach((el) => {
+  el.addEventListener('click', () => {
+    profilesState[activeProfileState] = $('profText').value; // keep edits when switching
+    activeProfileState = el.dataset.profile;
+    $('profText').value = profilesState[activeProfileState] || '';
+    document.querySelectorAll('.prof').forEach((p) => p.classList.toggle('on', p === el));
+    whDirty = true;
+  });
+});
+$('saveWhBtn').addEventListener('click', async () => {
+  const btn = $('saveWhBtn');
+  btn.disabled = true;
+  profilesState[activeProfileState] = $('profText').value;
+  try {
+    await putSettings({
+      workingHoursEnabled: $('whEnabled').checked,
+      workingHoursFrom: $('whFrom').value || '22:00',
+      workingHoursTo: $('whTo').value || '08:00',
+      replyLanguage: $('replyLang').value,
+      profiles: { ...profilesState },
+      activeProfile: activeProfileState,
+    }, 'Working hours & profile saved');
+    whDirty = false;
+    whSig = '';
+    if (agent) renderAgent(agent);
+  } catch (err) { toast(err.message, true); }
+  btn.disabled = false;
+});
+
+/* Keyword rules */
+$('kwAction').addEventListener('change', () => {
+  $('kwReply').disabled = $('kwAction').value !== 'reply';
+});
+$('kwAddBtn').addEventListener('click', async () => {
+  const keyword = $('kwInput').value.trim();
+  const action = $('kwAction').value;
+  const reply = $('kwReply').value.trim();
+  if (!keyword) { toast('Type a keyword first', true); return; }
+  if (action === 'reply' && !reply) { toast('Type the reply text for this rule', true); return; }
+  try {
+    await putSettings({ keywordRules: [...rulesState, { keyword, action, reply: action === 'reply' ? reply : '' }] }, 'Rule added');
+    $('kwInput').value = '';
+    $('kwReply').value = '';
+    rulesSig = '';
+    if (agent) renderAgent(agent);
+  } catch (err) { toast(err.message, true); }
+});
+$('rulesList').addEventListener('click', async (e) => {
+  const idx = e.target.getAttribute('data-remove-rule');
+  if (idx === null) return;
+  try {
+    await putSettings({ keywordRules: rulesState.filter((_, i) => i !== Number(idx)) }, 'Rule deleted');
+    rulesSig = '';
+    if (agent) renderAgent(agent);
+  } catch (err) { toast(err.message, true); }
+});
+
+/* Conversations: expand + reply */
+$('convList').addEventListener('click', async (e) => {
+  const replyBtn = e.target.closest('[data-reply-jid]');
+  if (replyBtn) {
+    e.stopPropagation();
+    const jid = replyBtn.getAttribute('data-reply-jid');
+    const num = replyBtn.getAttribute('data-reply-num');
+    await markSeen(jid);
+    renderConversations();
+    if (num) window.open('https://wa.me/' + num.replace(/\D/g, ''), '_blank');
+    return;
+  }
+  const row = e.target.closest('.conv');
+  if (!row) return;
+  const jid = row.getAttribute('data-jid');
+  if (expandedJid === jid) { expandedJid = null; renderConversations(); return; }
+  expandedJid = jid;
+  try {
+    const d = await api('/api/me/agent/conversations/' + encodeURIComponent(jid));
+    convDetail[jid] = (d.conversation && d.conversation.messages) || [];
+  } catch { convDetail[jid] = convDetail[jid] || []; }
+  await markSeen(jid);
+  renderConversations();
+});
+$('convToggle').addEventListener('click', () => {
+  showAllConvs = !showAllConvs;
+  renderConversations();
+});
+
+/* Contacts: block / unblock */
+$('contactsList').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-block-num]');
+  if (!btn) return;
+  const number = btn.getAttribute('data-block-num');
+  const block = btn.getAttribute('data-block') === '1';
+  btn.disabled = true;
+  try {
+    const d = await api('/api/me/agent/block', { method: 'POST', body: JSON.stringify({ number, block }) });
+    if (d.agent) renderAgent(d.agent);
+    renderConversations();
+    toast(block ? 'Number blocked' : 'Number unblocked');
+  } catch (err) { toast(err.message, true); }
+  btn.disabled = false;
+});
 
 /* ---------------- landing / nav wiring ---------------- */
 ['navStartBtn', 'heroStartBtn', 'pricingStartBtn'].forEach((id) => $(id).addEventListener('click', gotoSignup));

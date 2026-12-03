@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Agent — Dashboard v2 (Design Preview)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F4F5F8;--ink:#10131A;--body:#5B6070;--green:#15AF7F;--green-dark:#0F8F68;--green-soft:#E7F6F0;--border:#E3E6EE;--card:#fff;--amber:#B97E10;--amber-soft:#FCF3E0;--red:#C0392B;--red-soft:#FDECEA}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--body);font-size:14px;line-height:1.5}
+.wrap{max-width:430px;margin:0 auto;padding:14px 14px 30px}
+h1,h2,h3{font-family:Manrope,sans-serif;color:var(--ink)}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:12px;box-shadow:0 8px 24px rgba(16,19,26,.05)}
+.card h3{font-size:16px;margin-bottom:4px}
+.mut{color:var(--body);font-size:12.5px}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.logo{width:40px;height:40px;border-radius:11px;background:var(--green);display:flex;align-items:center;justify-content:center;color:#fff;font-family:Manrope;font-weight:800;font-size:19px}
+.top .t{flex:1}.top .t b{font-family:Manrope;color:var(--ink);font-size:17px;display:block;line-height:1.2}
+.bell{position:relative;width:38px;height:38px;border:1px solid var(--border);background:#fff;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:17px}
+.bell .n{position:absolute;top:-6px;right:-6px;background:var(--red);color:#fff;font-size:10px;font-weight:700;min-width:18px;height:18px;border-radius:9px;display:flex;align-items:center;justify-content:center;padding:0 4px}
+.ava{width:38px;height:38px;border-radius:50%;background:var(--ink);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:999px}
+.pill.live{background:var(--green-soft);color:var(--green-dark)}
+.pill .dot{width:7px;height:7px;border-radius:50%;background:var(--green)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--green-dark);color:#fff;border:0;border-radius:11px;padding:9px 14px;font:600 13px Inter;cursor:pointer}
+.btn.sec{background:#fff;color:var(--ink);border:1px solid var(--border)}
+.btn.sm{padding:6px 11px;font-size:12px;border-radius:9px}
+.btn.danger{background:#fff;color:var(--red);border:1px solid #F0C6C0}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.steps{display:flex;align-items:flex-start;margin:12px 0 4px}
+.stp{flex:1;text-align:center;position:relative}
+.stp .d{width:26px;height:26px;margin:0 auto;border-radius:50%;border:2px solid var(--border);background:#fff;color:var(--body);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.stp.done .d{background:var(--green);border-color:var(--green);color:#fff}
+.stp .l{font-size:10.5px;margin-top:4px;color:var(--body)}
+.stp::before{content:"";position:absolute;top:13px;left:-50%;width:100%;height:2px;background:var(--border);z-index:-1}
+.stp:first-child::before{display:none}
+.stp.done::before{background:var(--green)}
+select,input[type=text],input[type=time],textarea{width:100%;border:1px solid var(--border);border-radius:11px;padding:10px 12px;font:500 13.5px Inter;color:var(--ink);background:#fff}
+label.lab{display:block;font:700 12.5px Inter;color:var(--ink);margin:10px 0 5px}
+.hint{font-size:11.5px;color:var(--body);margin-top:4px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--green-soft);color:var(--ink);border:1px solid #CBE9DC;font:600 12.5px Inter;padding:5px 10px;border-radius:999px;margin:0 6px 6px 0}
+.chip .x{color:var(--red);font-weight:800}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}
+.stat b{font-family:Manrope;font-size:19px;color:var(--ink);display:block}
+.stat span{font-size:10px;letter-spacing:.04em;text-transform:uppercase}
+.bars{display:flex;align-items:flex-end;gap:6px;height:74px;margin-top:10px}
+.bar{flex:1;background:var(--green-soft);border-radius:6px 6px 3px 3px;position:relative}
+.bar i{position:absolute;left:0;right:0;bottom:0;background:var(--green);border-radius:6px 6px 3px 3px;display:block}
+.bar span{position:absolute;bottom:-18px;left:0;right:0;text-align:center;font-size:10px}
+.msg{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)}
+.msg:last-child{border-bottom:0;padding-bottom:2px}
+.msg .ic{width:36px;height:36px;border-radius:50%;background:var(--green-soft);color:var(--green-dark);font-weight:700;display:flex;align-items:center;justify-content:center;font-size:13px;flex:none}
+.msg .b{flex:1;min-width:0}
+.msg .b b{color:var(--ink);font-size:13.5px}
+.msg .b p{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.msg .tm{font-size:11px;color:var(--body);text-align:right}
+.unread{background:var(--green);color:#fff;font-size:10px;font-weight:700;border-radius:999px;padding:1px 7px;display:inline-block;margin-top:3px}
+.feed{font-size:12.5px}
+.feed .ev{display:flex;gap:9px;padding:7px 0;border-bottom:1px dashed var(--border)}
+.feed .ev:last-child{border:0}
+.feed .tm{color:var(--body);font-size:11px;flex:none;width:52px}
+.feed b{color:var(--ink)}
+.chat{background:var(--bg);border:1px solid var(--border);border-radius:11px;padding:10px}
+.bub{max-width:82%;padding:8px 11px;border-radius:12px;font-size:12.5px;margin-bottom:7px;color:var(--ink)}
+.bub.me{background:#DCF3E9;margin-left:auto;border-bottom-right-radius:4px}
+.bub.ag{background:#fff;border:1px solid var(--border);border-bottom-left-radius:4px}
+.switch{position:relative;width:42px;height:24px;background:var(--green);border-radius:999px;flex:none}
+.switch::after{content:"";position:absolute;top:3px;right:3px;width:18px;height:18px;border-radius:50%;background:#fff}
+.switch.off{background:#C9CEDA}.switch.off::after{right:auto;left:3px}
+.kv{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)}
+.kv:last-child{border:0}
+.kv .g{flex:1}.kv .g b{color:var(--ink);font-size:13px;display:block}
+.tag{font:700 10.5px Inter;padding:2.5px 8px;border-radius:999px;background:var(--amber-soft);color:var(--amber)}
+.tag.g{background:var(--green-soft);color:var(--green-dark)}
+.rule{display:flex;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--border);border-radius:11px;padding:9px 11px;margin-top:8px;font-size:12.5px}
+.rule b{color:var(--ink)}
+.profs{display:flex;gap:8px}
+.prof{flex:1;text-align:center;border:1.5px solid var(--border);border-radius:11px;padding:9px 4px;font:700 12.5px Inter;color:var(--ink);background:#fff}
+.prof.on{border-color:var(--green);background:var(--green-soft);color:var(--green-dark)}
+.foot{text-align:center;font-size:11.5px;color:var(--body);margin-top:6px}
+</style></head>
+<body><div class="wrap">
+
+<div class="top">
+  <div class="logo">N</div>
+  <div class="t"><b>My Agent</b><span class="mut">Jehangir Khan · jahangrjk1@gmail.com</span></div>
+  <div class="bell">🔔<span class="n">3</span></div>
+  <div class="ava">JK</div>
+</div>
+
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <h3>Agent status</h3><span class="pill live"><span class="dot"></span>LIVE</span>
+  </div>
+  <div class="steps">
+    <div class="stp done"><div class="d">✓</div><div class="l">Setup done</div></div>
+    <div class="stp done"><div class="d">✓</div><div class="l">Server started</div></div>
+    <div class="stp done"><div class="d">✓</div><div class="l">WhatsApp linked</div></div>
+    <div class="stp done"><div class="d">✓</div><div class="l">Live</div></div>
+  </div>
+  <p class="mut">Linked number: <b style="color:var(--ink)">92344 1953319</b> · AI: Gemini (gemini-3.5-flash-lite)<br>
+  Session: <span class="tag g">Healthy</span> <span class="mut">Last connected: 2 min ago · Uptime 3 days 4 h</span></p>
+  <div class="row" style="margin-top:10px">
+    <button class="btn sm">Pause agent</button>
+    <button class="btn sm sec">Restart agent</button>
+    <button class="btn sm sec">Re-link WhatsApp</button>
+  </div>
+  <div class="stats" style="margin-top:14px">
+    <div class="stat"><b>128</b><span>Messages</span></div>
+    <div class="stat"><b>96</b><span>Replies</span></div>
+    <div class="stat"><b>7</b><span>Calls rejected</span></div>
+    <div class="stat"><b>41</b><span>AI replies today</span></div>
+  </div>
+</div>
+
+<div class="card">
+  <h3>Today at a glance</h3>
+  <p class="mut">Your agent talked to <b style="color:var(--ink)">9 people</b> today, answered <b style="color:var(--ink)">23 messages</b> for you, and <b style="color:var(--ink)">3 messages are waiting</b> for your own reply.</p>
+  <div class="bars">
+    <div class="bar" style="height:38%"><i style="height:100%"></i><span>Thu</span></div>
+    <div class="bar" style="height:55%"><i style="height:100%"></i><span>Fri</span></div>
+    <div class="bar" style="height:44%"><i style="height:100%"></i><span>Sat</span></div>
+    <div class="bar" style="height:70%"><i style="height:100%"></i><span>Sun</span></div>
+    <div class="bar" style="height:62%"><i style="height:100%"></i><span>Mon</span></div>
+    <div class="bar" style="height:88%"><i style="height:100%"></i><span>Tue</span></div>
+    <div class="bar" style="height:100%"><i style="height:100%"></i><span>Wed</span></div>
+  </div>
+  <p class="hint" style="margin-top:22px">Busiest time: 8–10 PM · Messages per day, last 7 days</p>
+</div>
+
+<div class="card">
+  <h3>Messages for you</h3>
+  <p class="mut">People your agent talked to — tap one to reply yourself on WhatsApp.</p>
+  <div class="msg"><div class="ic">AR</div><div class="b"><b>Ahmed Raza</b> <span class="mut">· 92321 …441</span><p>Sir, kal wali meeting ka time confirm kar dein please</p><span class="unread">2 new</span></div><div class="tm">9:41 AM<br><button class="btn sm" style="margin-top:5px">Reply</button></div></div>
+  <div class="msg"><div class="ic">S</div><div class="b"><b>Sana</b> <span class="mut">· 92300 …209</span><p>Files mil gayi hain, shukria! Ek aur cheez poochni thi…</p><span class="unread">1 new</span></div><div class="tm">9:12 AM<br><button class="btn sm" style="margin-top:5px">Reply</button></div></div>
+  <div class="msg"><div class="ic">B</div><div class="b"><b>Bilal</b> <span class="mut">· 92333 …870</span><p>Agent ne jawab de diya tha, masla hal ho gaya 👍</p></div><div class="tm">Yesterday</div></div>
+  <button class="btn sec sm" style="margin-top:10px;width:100%">View all conversations</button>
+</div>
+
+<div class="card">
+  <h3>Live activity</h3>
+  <div class="feed">
+    <div class="ev"><span class="tm">10:02 AM</span><div><b>Ahmed Raza</b> sent a message → agent replied on your behalf</div></div>
+    <div class="ev"><span class="tm">9:57 AM</span><div><b>Sana</b> sent a voice note → agent understood it and replied</div></div>
+    <div class="ev"><span class="tm">9:31 AM</span><div>Call from <b>unknown number</b> → rejected automatically</div></div>
+    <div class="ev"><span class="tm">9:05 AM</span><div><b>Bilal</b> sent a photo → agent described it and replied</div></div>
+  </div>
+</div>
+
+<div class="card">
+  <h3>Who can the agent reply to?</h3>
+  <label class="lab">Numbers mode</label>
+  <select><option>Specific numbers only</option><option>All numbers</option></select>
+  <p class="hint">Choose <b>All numbers</b> to let the agent reply to everyone, or <b>Specific numbers only</b> and add numbers one by one below.</p>
+  <label class="lab">Allowed numbers</label>
+  <div>
+    <span class="chip">92344 1953319 <span class="x">✕</span></span>
+    <span class="chip">92311 0907679 <span class="x">✕</span></span>
+    <span class="chip">92321 5550441 <span class="x">✕</span></span>
+  </div>
+  <div class="row" style="flex-wrap:nowrap;margin-top:4px">
+    <input type="text" placeholder="Add a number — e.g. 0321 1234567">
+    <button class="btn" style="flex:none">Add</button>
+  </div>
+  <p class="hint">Numbers are cleaned automatically (0321…, +92 321…, 321… all work).</p>
+</div>
+
+<div class="card">
+  <h3>Test your agent</h3>
+  <p class="mut">Try a message here — see what your agent would reply on WhatsApp, without using WhatsApp.</p>
+  <div class="chat" style="margin-top:8px">
+    <div class="bub me">Assalam o Alaikum, aap kal office ayein ge?</div>
+    <div class="bub ag">Walaikum Assalam! I am Jehangir's AI assistant — he is busy right now. I have noted your message and he will reply himself when he is free.</div>
+  </div>
+  <div class="row" style="flex-wrap:nowrap;margin-top:8px">
+    <input type="text" placeholder="Type a test message…">
+    <button class="btn" style="flex:none">Send</button>
+  </div>
+</div>
+
+<div class="card">
+  <h3>Working hours</h3>
+  <div class="kv"><div class="g"><b>Only reply during set hours</b><span class="mut">Outside these hours the agent stays silent</span></div><div class="switch"></div></div>
+  <div class="row" style="margin-top:8px">
+    <div style="flex:1"><label class="lab" style="margin-top:2px">From</label><input type="time" value="22:00"></div>
+    <div style="flex:1"><label class="lab" style="margin-top:2px">To</label><input type="time" value="08:00"></div>
+  </div>
+  <p class="hint">Example: 10 PM – 8 AM, while you sleep.</p>
+  <label class="lab">Reply language</label>
+  <select><option>English</option><option>Urdu</option><option>Roman Urdu</option><option>Same as sender</option></select>
+  <label class="lab">Instruction profile</label>
+  <div class="profs" style="margin-top:4px">
+    <div class="prof on">Office</div><div class="prof">Personal</div><div class="prof">Night</div>
+  </div>
+  <p class="hint">Switch the agent's instructions in one tap — each profile keeps its own text.</p>
+</div>
+
+<div class="card">
+  <h3>Keyword rules</h3>
+  <p class="mut">Simple automatic answers and alerts, checked before the AI.</p>
+  <div class="rule"><span class="tag">IF</span><div class="g" style="flex:1">message contains <b>"price"</b> → reply: <b>"Rates will be shared by the owner shortly."</b></div><span class="x" style="color:var(--red);font-weight:800">✕</span></div>
+  <div class="rule"><span class="tag">IF</span><div class="g" style="flex:1">message contains <b>"urgent"</b> → <b>mark important</b> + show in Messages for you</div><span class="x" style="color:var(--red);font-weight:800">✕</span></div>
+  <div class="row" style="flex-wrap:nowrap;margin-top:10px">
+    <input type="text" placeholder="New keyword…">
+    <button class="btn sec" style="flex:none">Add rule</button>
+  </div>
+</div>
+
+<div class="card">
+  <h3>Contacts</h3>
+  <p class="mut">Everyone your agent has talked to.</p>
+  <div class="kv"><div class="g"><b>Ahmed Raza</b><span class="mut">92321 5550441 · last talked 9:41 AM · 14 chats</span></div><button class="btn sm danger">Block</button></div>
+  <div class="kv"><div class="g"><b>Sana</b><span class="mut">92300 1112209 · last talked 9:12 AM · 6 chats</span></div><button class="btn sm danger">Block</button></div>
+  <div class="kv"><div class="g"><b>Unknown</b><span class="mut">92347 8880012 · blocked</span></div><button class="btn sm sec">Unblock</button></div>
+</div>
+
+<div class="card">
+  <h3>Settings</h3>
+  <label class="lab">Gemini API key</label>
+  <input type="text" value="•••••••••••••••••• (saved)">
+  <label class="lab">Reply delay (seconds)</label>
+  <input type="text" value="120">
+  <p class="hint">The agent waits this long for your own reply first.</p>
+  <div class="kv"><div class="g"><b>Reject calls</b></div><div class="switch"></div></div>
+  <div class="kv"><div class="g"><b>Reply in groups</b></div><div class="switch off"></div></div>
+  <button class="btn" style="width:100%;margin-top:10px">Save settings</button>
+  <button class="btn danger" style="width:100%;margin-top:8px">Delete agent</button>
+</div>
+
+<p class="foot">Nomi WA Agent · Dashboard v2 — design preview for approval</p>
+</div></body></html>

@@ -95,7 +95,14 @@ function serializeAgent(userId) {
       agentInstructions: rec.settings.agentInstructions, geminiModel: rec.settings.geminiModel,
       autoReplyDelaySeconds: rec.settings.autoReplyDelaySeconds, rejectCalls: rec.settings.rejectCalls,
       replyGroups: rec.settings.replyGroups, hasGeminiKey: !!rec.secrets.geminiApiKey,
+      numbersMode: rec.settings.numbersMode || 'specific', blockedNumbers: rec.settings.blockedNumbers || [],
+      workingHoursEnabled: !!rec.settings.workingHoursEnabled, workingHoursFrom: rec.settings.workingHoursFrom || '22:00',
+      workingHoursTo: rec.settings.workingHoursTo || '08:00', replyLanguage: rec.settings.replyLanguage || 'english',
+      profiles: rec.settings.profiles || { office: rec.settings.agentInstructions || '', personal: '', night: '' },
+      activeProfile: rec.settings.activeProfile || 'office', keywordRules: rec.settings.keywordRules || [],
     },
+    session: { connected: false, lastConnectedAt: 0 }, unreadTotal: 0,
+    stats: { today: { received: 0, replies: 0, calls: 0 }, last7: [], busiest: null }, activity: [],
   };
 }
 
@@ -137,8 +144,8 @@ const server = http.createServer(async (req, res) => {
       const { name, email, password } = await readBody(req);
       const em = String(email || '').trim().toLowerCase();
       if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em) || String(password || '').length < 6)
-        return sendJson(res, 400, { error: 'Naam, sahi email aur kam az kam 6 haroof ka password dein' });
-      if (users.some((u) => u.email === em)) return sendJson(res, 400, { error: 'Ye email pehle se registered hai — login karein' });
+        return sendJson(res, 400, { error: 'Please enter your name, a valid email, and a password of at least 6 characters' });
+      if (users.some((u) => u.email === em)) return sendJson(res, 400, { error: 'This email is already registered — please log in' });
       const { salt, hash } = hashPassword(String(password));
       const user = { id: crypto.randomUUID(), name: String(name).trim(), email: em, salt, hash, createdAt: Date.now() };
       users.push(user);
@@ -149,24 +156,24 @@ const server = http.createServer(async (req, res) => {
       const { email, password } = await readBody(req);
       const user = users.find((u) => u.email === String(email || '').trim().toLowerCase());
       if (!user || !checkPassword(user, String(password || '')))
-        return sendJson(res, 401, { error: 'Email ya password ghalat hai' });
+        return sendJson(res, 401, { error: 'Email or password is incorrect' });
       return sendJson(res, 200, { token: makeToken(user), user: { name: user.name, email: user.email } });
     }
 
     // ----- agent API (login zaroori) -----
     if (p.startsWith('/api/me/agent')) {
       const user = verifyToken((req.headers.authorization || '').replace(/^Bearer\s+/i, ''));
-      if (!user) return sendJson(res, 401, { error: 'Login zaroori hai' });
+      if (!user) return sendJson(res, 401, { error: 'Login required' });
       const uid = user.id;
 
       if (p === '/api/me/agent' && req.method === 'GET') {
         return sendJson(res, 200, { agent: serializeAgent(uid) });
       }
       if (p === '/api/me/agent' && req.method === 'POST') {
-        if (agents[uid]) return sendJson(res, 400, { error: 'Aap ka agent pehle se bana hua hai' });
+        if (agents[uid]) return sendJson(res, 400, { error: 'Your agent already exists' });
         const b = await readBody(req);
         const pairingNumber = normalizeNumber(b.pairingNumber);
-        if (!pairingNumber) return sendJson(res, 400, { error: 'WhatsApp number durust likhein' });
+        if (!pairingNumber) return sendJson(res, 400, { error: 'Please enter a valid WhatsApp number' });
         const settings = {
           pairingNumber,
           ownerNumber: pairingNumber,
@@ -176,6 +183,13 @@ const server = http.createServer(async (req, res) => {
           autoReplyDelaySeconds: Math.min(3600, Math.max(0, parseInt(b.autoReplyDelaySeconds, 10) || 120)),
           rejectCalls: b.rejectCalls !== false,
           replyGroups: !!b.replyGroups,
+          numbersMode: b.numbersMode === 'all' ? 'all' : 'specific',
+          replyLanguage: ['english', 'urdu', 'roman', 'same'].includes(b.replyLanguage) ? b.replyLanguage : 'english',
+          blockedNumbers: [],
+          workingHoursEnabled: false, workingHoursFrom: '22:00', workingHoursTo: '08:00',
+          profiles: { office: String(b.agentInstructions || ''), personal: '', night: '' },
+          activeProfile: 'office',
+          keywordRules: [],
         };
         agents[uid] = {
           settings,
@@ -195,12 +209,12 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true });
       }
       const inst = instances.get(uid);
-      if (!agents[uid]) return sendJson(res, 404, { error: 'Agent nahi bana hua' });
+      if (!agents[uid]) return sendJson(res, 404, { error: 'Agent not created yet' });
       if (p === '/api/me/agent/settings' && req.method === 'PUT') {
         const b = await readBody(req);
         const rec = agents[uid];
         const patch = {};
-        for (const k of ['allowlist', 'agentInstructions', 'geminiModel', 'autoReplyDelaySeconds', 'rejectCalls', 'replyGroups'])
+        for (const k of ['allowlist', 'agentInstructions', 'geminiModel', 'autoReplyDelaySeconds', 'rejectCalls', 'replyGroups', 'numbersMode', 'blockedNumbers', 'workingHoursEnabled', 'workingHoursFrom', 'workingHoursTo', 'replyLanguage', 'profiles', 'activeProfile', 'keywordRules'])
           if (b[k] !== undefined) patch[k] = b[k];
         const secretsPatch = {};
         if (b.geminiApiKey) secretsPatch.geminiApiKey = String(b.geminiApiKey).trim();
@@ -226,6 +240,38 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/me/agent/logs' && req.method === 'GET') {
         const n = parseInt(url.searchParams.get('limit') || '200', 10) || 200;
         return sendJson(res, 200, { logs: inst ? inst.logs.slice(-n) : [] });
+      }
+      if (p === '/api/me/agent/test' && req.method === 'POST') {
+        const b = await readBody(req);
+        const i2 = inst || startInstance(uid);
+        const reply = await i2.testReply(String(b.message || ''));
+        return sendJson(res, 200, { reply });
+      }
+      if (p === '/api/me/agent/conversations' && req.method === 'GET') {
+        return sendJson(res, 200, { conversations: inst ? inst.listConversations() : [] });
+      }
+      if (p === '/api/me/agent/block' && req.method === 'POST') {
+        const b = await readBody(req);
+        const num = normalizeNumber(b.number);
+        if (!num) return sendJson(res, 400, { error: 'Valid number required' });
+        const rec = agents[uid];
+        const cur = new Set(rec.settings.blockedNumbers || []);
+        if (b.block) cur.add(num); else cur.delete(num);
+        if (inst) inst.updateSettings({ blockedNumbers: [...cur] });
+        else rec.settings.blockedNumbers = [...cur];
+        saveAgents();
+        return sendJson(res, 200, { agent: serializeAgent(uid) });
+      }
+      const seenMatch = p.match(/^\/api\/me\/agent\/conversations\/(.+)\/seen$/);
+      if (seenMatch && req.method === 'POST') {
+        inst?.markSeen(decodeURIComponent(seenMatch[1]));
+        return sendJson(res, 200, { ok: true });
+      }
+      const convoMatch = p.match(/^\/api\/me\/agent\/conversations\/(.+)$/);
+      if (convoMatch && req.method === 'GET') {
+        const detail = inst ? inst.conversationDetail(decodeURIComponent(convoMatch[1])) : null;
+        if (!detail) return sendJson(res, 404, { error: 'Conversation not found' });
+        return sendJson(res, 200, { conversation: detail });
       }
       return sendJson(res, 404, { error: 'not found' });
     }

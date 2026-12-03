@@ -70,11 +70,23 @@ export class AgentInstance {
     this.dir = dir; // data/users/<id>/agent/
     this.authDir = path.join(dir, 'auth_info');
     this.settings = settings; // {pairingNumber, allowlist, agentInstructions, geminiModel, autoReplyDelaySeconds, rejectCalls, replyGroups}
+    // v2 defaults — purane records par bhi lagu ho jate hain
+    const s = this.settings;
+    if (s.numbersMode !== 'all') s.numbersMode = 'specific';
+    if (!Array.isArray(s.blockedNumbers)) s.blockedNumbers = [];
+    if (s.workingHoursEnabled === undefined) s.workingHoursEnabled = false;
+    if (!s.workingHoursFrom) s.workingHoursFrom = '22:00';
+    if (!s.workingHoursTo) s.workingHoursTo = '08:00';
+    if (!s.replyLanguage) s.replyLanguage = 'english';
+    if (!s.profiles || typeof s.profiles !== 'object') s.profiles = { office: s.agentInstructions || '', personal: '', night: '' };
+    if (!s.activeProfile || s.profiles[s.activeProfile] === undefined) s.activeProfile = 'office';
+    if (!Array.isArray(s.keywordRules)) s.keywordRules = [];
     this.cfg = {
       geminiKey: secrets.geminiApiKey || '',
       openaiKey: secrets.openaiApiKey || '',
       model: settings.geminiModel || 'gemini-3.5-flash-lite',
-      instructions: settings.agentInstructions || '',
+      instructions: s.profiles[s.activeProfile] || s.agentInstructions || '',
+      language: s.replyLanguage,
     };
     this.status = 'stopped'; // stopped|starting|awaiting_pairing|connected|error
     this.number = '';
@@ -95,6 +107,12 @@ export class AgentInstance {
     try {
       const raw = JSON.parse(fs.readFileSync(path.join(dir, 'lidmap.json'), 'utf8'));
       for (const [k, v] of Object.entries(raw)) this.lidMap.set(k, v);
+    } catch { /* naya user */ }
+    // v2 data: daily stats, conversations (inbox), activity feed
+    this.v2 = { daily: {}, convos: {}, activity: [], lastConnectedAt: 0 };
+    try {
+      const raw = JSON.parse(fs.readFileSync(path.join(dir, 'v2.json'), 'utf8'));
+      if (raw && typeof raw === 'object') this.v2 = { daily: raw.daily || {}, convos: raw.convos || {}, activity: raw.activity || [], lastConnectedAt: raw.lastConnectedAt || 0 };
     } catch { /* naya user */ }
     this.logger = pino({ level: 'silent' });
   }
@@ -135,8 +153,109 @@ export class AgentInstance {
         rejectCalls: this.settings.rejectCalls,
         replyGroups: this.settings.replyGroups,
         hasGeminiKey: !!this.cfg.geminiKey,
+        numbersMode: this.settings.numbersMode,
+        blockedNumbers: this.settings.blockedNumbers,
+        workingHoursEnabled: this.settings.workingHoursEnabled,
+        workingHoursFrom: this.settings.workingHoursFrom,
+        workingHoursTo: this.settings.workingHoursTo,
+        replyLanguage: this.settings.replyLanguage,
+        profiles: this.settings.profiles,
+        activeProfile: this.settings.activeProfile,
+        keywordRules: this.settings.keywordRules,
       },
+      session: { connected: this.status === 'connected', lastConnectedAt: this.v2.lastConnectedAt || 0 },
+      unreadTotal: Object.values(this.v2.convos).reduce((n, c) => n + (c.unread || 0), 0),
+      stats: this.statsSummary(),
+      activity: this.v2.activity.slice(0, 15),
     };
+  }
+
+  statsSummary() {
+    const last7 = [...Array(7)].map((_, i) => {
+      const d = new Date(Date.now() - (6 - i) * 86400000);
+      const k = this.dayKey(d);
+      const v = this.v2.daily[k] || { received: 0, replies: 0 };
+      return { date: k, received: v.received || 0, replies: v.replies || 0 };
+    });
+    const todayV = this.v2.daily[this.dayKey()] || { received: 0, replies: 0, calls: 0 };
+    const hourAgg = {};
+    for (const v of Object.values(this.v2.daily)) for (const [h, c] of Object.entries(v.hours || {})) hourAgg[h] = (hourAgg[h] || 0) + c;
+    let bh = null, best = -1;
+    for (const [h, c] of Object.entries(hourAgg)) if (c > best) { best = c; bh = parseInt(h, 10); }
+    const fmtH = (h) => { const hh = ((h + 11) % 12) + 1; return `${hh} ${h < 12 || h === 24 ? 'AM' : 'PM'}`; };
+    return {
+      today: { received: todayV.received || 0, replies: todayV.replies || 0, calls: todayV.calls || 0 },
+      last7,
+      busiest: bh === null ? null : `${fmtH(bh)}–${fmtH((bh + 2) % 24)}`,
+    };
+  }
+
+  // ---------- v2 helpers ----------
+  saveV2() {
+    try { fs.mkdirSync(this.dir, { recursive: true }); fs.writeFileSync(path.join(this.dir, 'v2.json'), JSON.stringify(this.v2)); } catch { /* ignore */ }
+  }
+  dayKey(d = new Date()) {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+  }
+  hourNow() {
+    return parseInt(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Karachi', hour: '2-digit', hour12: false }).format(new Date()), 10) % 24;
+  }
+  bumpDaily(kind) {
+    const k = this.dayKey();
+    const d = this.v2.daily[k] || (this.v2.daily[k] = { received: 0, replies: 0, calls: 0, hours: {} });
+    if (kind === 'received') { d.received++; const h = this.hourNow(); d.hours[h] = (d.hours[h] || 0) + 1; }
+    if (kind === 'replies') d.replies++;
+    if (kind === 'calls') d.calls++;
+    this.saveV2();
+  }
+  pushActivity(text) {
+    this.v2.activity.unshift({ at: Date.now(), text });
+    if (this.v2.activity.length > 60) this.v2.activity.length = 60;
+    this.saveV2();
+  }
+  convoOf(jid, number, name) {
+    let c = this.v2.convos[jid];
+    if (!c) c = this.v2.convos[jid] = { jid, number, name: name || '', lastText: '', lastAt: 0, unread: 0, important: false, messages: [] };
+    if (name) c.name = name;
+    return c;
+  }
+  recordIncoming(jid, number, name, label) {
+    const c = this.convoOf(jid, number, name);
+    c.lastText = label; c.lastAt = Date.now(); c.unread++;
+    c.messages.push({ dir: 'in', text: label, at: Date.now() });
+    if (c.messages.length > 30) c.messages.splice(0, c.messages.length - 30);
+    this.bumpDaily('received');
+    this.pushActivity(`Message from ${name || number}`);
+    this.saveV2();
+  }
+  recordOutgoing(jid, text) {
+    const c = this.v2.convos[jid];
+    if (c) { c.messages.push({ dir: 'out', text, at: Date.now() }); if (c.messages.length > 30) c.messages.splice(0, c.messages.length - 30); c.lastText = text; c.lastAt = Date.now(); }
+    this.bumpDaily('replies');
+    this.pushActivity(`Agent replied to ${c?.name || digits(jid)}`);
+    this.saveV2();
+  }
+  listConversations() {
+    return Object.values(this.v2.convos).sort((a, b) => b.lastAt - a.lastAt)
+      .map((c) => ({ jid: c.jid, number: c.number, name: c.name, lastText: c.lastText, lastAt: c.lastAt, unread: c.unread, important: !!c.important, chats: c.messages.length }));
+  }
+  conversationDetail(jid) {
+    const c = this.v2.convos[jid];
+    if (!c) return null;
+    return { jid: c.jid, number: c.number, name: c.name, messages: c.messages };
+  }
+  markSeen(jid) { const c = this.v2.convos[jid]; if (c) { c.unread = 0; this.saveV2(); } }
+  withinWorkingHours() {
+    if (!this.settings.workingHoursEnabled) return true;
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Karachi', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date());
+    const now = parseInt(parts.find((x) => x.type === 'hour').value, 10) % 24 * 60 + parseInt(parts.find((x) => x.type === 'minute').value, 10);
+    const [fh, fm] = String(this.settings.workingHoursFrom).split(':').map(Number);
+    const [th, tm] = String(this.settings.workingHoursTo).split(':').map(Number);
+    const from = fh * 60 + (fm || 0), to = th * 60 + (tm || 0);
+    return from <= to ? (now >= from && now < to) : (now >= from || now < to);
+  }
+  async testReply(message) {
+    return getReply(this.cfg, String(message || ''), { onBehalf: true, firstContact: true });
   }
 
   updateSettings(patch, secretsPatch = {}) {
@@ -158,6 +277,17 @@ export class AgentInstance {
     if (patch.replyGroups !== undefined) s.replyGroups = !!patch.replyGroups;
     if (secretsPatch.geminiApiKey) this.cfg.geminiKey = secretsPatch.geminiApiKey;
     if (secretsPatch.openaiApiKey !== undefined) this.cfg.openaiKey = secretsPatch.openaiApiKey;
+    if (patch.numbersMode !== undefined) s.numbersMode = patch.numbersMode === 'all' ? 'all' : 'specific';
+    if (patch.blockedNumbers !== undefined) s.blockedNumbers = parseNumberList(patch.blockedNumbers);
+    if (patch.workingHoursEnabled !== undefined) s.workingHoursEnabled = !!patch.workingHoursEnabled;
+    if (patch.workingHoursFrom) s.workingHoursFrom = String(patch.workingHoursFrom);
+    if (patch.workingHoursTo) s.workingHoursTo = String(patch.workingHoursTo);
+    if (patch.replyLanguage) { s.replyLanguage = String(patch.replyLanguage); this.cfg.language = s.replyLanguage; }
+    if (patch.profiles && typeof patch.profiles === 'object') s.profiles = { office: String(patch.profiles.office || ''), personal: String(patch.profiles.personal || ''), night: String(patch.profiles.night || '') };
+    if (patch.activeProfile && s.profiles[patch.activeProfile] !== undefined) s.activeProfile = patch.activeProfile;
+    if (patch.keywordRules !== undefined && Array.isArray(patch.keywordRules)) s.keywordRules = patch.keywordRules.filter((r) => r && r.keyword).map((r) => ({ keyword: String(r.keyword).slice(0, 60), action: r.action === 'flag' ? 'flag' : 'reply', reply: String(r.reply || '').slice(0, 500) }));
+    if (patch.agentInstructions !== undefined) s.profiles[s.activeProfile] = s.agentInstructions;
+    this.cfg.instructions = s.profiles[s.activeProfile] || s.agentInstructions || '';
     this.log('Settings updated (applied live)');
   }
 
@@ -235,22 +365,35 @@ export class AgentInstance {
           const buf = fs.readFileSync(item.file);
           const transcript = await transcribeVoiceNote(this.cfg, buf);
           if (transcript) { this.log(`VOICE TRANSCRIPT: ${transcript}`); segments.push(`[Voice note] ${transcript}`); }
-          else segments.push('[Voice note aaya hai lekin agent use sun nahi saka — malik khud sun le ga]');
+          else segments.push('[A voice note was sent but the agent could not transcribe it — the owner will listen to it himself]');
         } else if (item.type === 'image') {
           const buf = fs.readFileSync(item.file);
           const desc = await describeImage(this.cfg, buf, item.mime, item.caption || '');
           if (desc) { this.log(`IMAGE DESC: ${desc.slice(0, 160)}`); segments.push(`[Image description] ${desc}${item.caption ? ` (caption: ${item.caption})` : ''}`); }
-          else segments.push('[Ek tasveer bheji gayi hai lekin agent use khol nahi saka — malik khud dekhe ga]');
+          else segments.push('[A photo was sent but the agent could not view it — the owner will see it himself]');
         }
       }
       const combined = segments.join('\n');
       if (!combined.trim()) return;
+      // Keyword rules — AI se pehle check hote hain
+      const lower = combined.toLowerCase();
+      let ruleReply = null;
+      for (const r of this.settings.keywordRules || []) {
+        if (!lower.includes(String(r.keyword).toLowerCase())) continue;
+        if (r.action === 'flag') {
+          const c = this.v2.convos[jid];
+          if (c) c.important = true;
+          this.pushActivity(`Important keyword "${r.keyword}" in a message from ${digits(jid)}`);
+        } else if (!ruleReply && r.reply) ruleReply = r.reply;
+      }
+      this.saveV2();
       const firstContact = !this.greeted.has(jid);
       await this.sock.sendPresenceUpdate('composing', jid).catch(() => {});
-      const reply = await getReply(this.cfg, `Saamne wale ne ye paigham bheje hain:\n${combined}`, { onBehalf: true, firstContact });
+      const reply = ruleReply || (await getReply(this.cfg, `The sender sent these messages:\n${combined}`, { onBehalf: true, firstContact }));
       this.greeted.add(jid);
       await this.sock.sendMessage(jid, { text: reply });
       this.counters.repliesSent++;
+      this.recordOutgoing(jid, reply);
       this.log(`BEHALF REPLY to=${digits(jid)}: ${reply.slice(0, 120)}`);
     } catch (e) {
       this.log('Auto-reply error:', e.message);
@@ -308,6 +451,8 @@ export class AgentInstance {
         this.qrDataUrl = null;
         this.freshRetries = 0;
         this.reconnectAttempts = 0;
+        this.v2.lastConnectedAt = Date.now();
+        this.pushActivity('WhatsApp connected');
         this.log(`CONNECTED as ${this.number} | AI mode: ${aiMode(this.cfg)} | allowlist: ${this.settings.allowlist.join(',') || 'open'}`);
       }
       if (connection === 'close') {
@@ -380,6 +525,8 @@ export class AgentInstance {
           try {
             await sock.rejectCall(c.id, c.from);
             this.counters.callsRejected++;
+            this.bumpDaily('calls');
+            this.pushActivity(`Call rejected from ${digits(c.from)}`);
             this.log(`CALL REJECTED id=${c.id}`);
           } catch (e) {
             this.log('rejectCall failed:', e.message);
@@ -403,7 +550,7 @@ export class AgentInstance {
         const rj = m.key?.remoteJid || '';
         const q = this.pending.get(rj);
         if (m.key?.fromMe && q && Number(m.messageTimestamp || 0) * 1000 >= q.createdAt - 5000) {
-          this.cancelPending(rj, 'malik ne khud jawab de diya');
+          this.cancelPending(rj, 'owner replied himself');
         }
       }
       if (type !== 'notify') return;
@@ -420,7 +567,12 @@ export class AgentInstance {
           const fromDigits = senderDigits(msg, this.lidMap);
           const list = this.settings.allowlist;
           const isOwner = this.settings.ownerNumber && fromDigits === this.settings.ownerNumber;
-          if (list.length && !list.includes(fromDigits) && !isOwner) {
+          if (this.settings.blockedNumbers.includes(fromDigits)) {
+            this.log(`IGNORED (BLOCKED) from=${fromDigits}`);
+            continue;
+          }
+          const eligible = isOwner || this.settings.numbersMode === 'all' || list.includes(fromDigits);
+          if (!eligible) {
             this.log(`IGNORED (not in ALLOWLIST) from=${fromDigits}${msg.pushName ? ` name=${msg.pushName}` : ''}`);
             continue;
           }
@@ -436,7 +588,16 @@ export class AgentInstance {
               continue;
             }
           }
+          if (!isOwner) {
+            const label = text || (kind === 'audioMessage' ? '[Voice note]' : kind === 'imageMessage' ? '[Photo]' : `[${kind || 'message'}]`);
+            this.recordIncoming(jid, fromDigits, msg.pushName || '', label);
+          }
           if (this.paused) { this.log('  (paused — not queued)'); continue; }
+          if (!isOwner && !this.withinWorkingHours()) {
+            this.log('  (outside working hours — stayed silent)');
+            this.pushActivity(`Message from ${msg.pushName || fromDigits} — outside working hours, agent stayed silent`);
+            continue;
+          }
 
           if (kind === 'audioMessage') {
             const buf = await downloadMediaMessage(msg, 'buffer', {});
