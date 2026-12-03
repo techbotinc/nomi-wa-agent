@@ -1,1 +1,1 @@
-{"cleanUrls":true,"rewrites":[{"destination":"https://YOUR-RUNNER-URL/api/:path*","source":"/api/:path*"}]}
+{"cleanUrls":true,"rewrites":[{"destination":"https://nomi-wa-agent-production.up.railway.app/api/:path*","source":"/api/:path*"}]}
