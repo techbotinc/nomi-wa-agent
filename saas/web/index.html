@@ -59,6 +59,8 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
   .btn.secondary:hover{background:#F7F8FA}
   .btn.ghost-green{background:var(--green-soft);color:var(--cta);border:1px solid var(--green-border);box-shadow:none}
   .btn.small{padding:8px 16px;font-size:13.5px;border-radius:999px;width:auto}
+  .slot-select{width:auto;max-width:62vw;font-size:13.5px;font-weight:600;padding:8px 30px 8px 14px;border-radius:999px;background:var(--card);border:1px solid var(--border);box-shadow:0 2px 8px rgba(16,19,26,.04);cursor:pointer}
+  .slot-select:focus{border-color:var(--green);background:var(--card);box-shadow:0 0 0 3px rgba(21,175,127,.15)}
   .btn.danger{background:var(--card);color:var(--danger);border:1px solid #F0C4C0;box-shadow:none}
   .btn.danger:hover{background:var(--danger-soft)}
   .btn:disabled{opacity:.55;cursor:not-allowed}
@@ -581,9 +583,10 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
       <div class="ava" id="dashAvatar">?</div>
       <button class="btn small secondary" id="logoutBtn">Logout</button>
       <div style="flex-basis:100%;display:flex;gap:8px;align-items:center;margin-top:2px;flex-wrap:wrap">
-        <span class="muted" style="font-weight:700">Agent number:</span>
-        <button class="btn small secondary" id="slot1Btn" type="button">Number 1</button>
-        <button class="btn small secondary" id="slot2Btn" type="button">Number 2</button>
+        <span id="slotWrap" style="display:flex;gap:8px;align-items:center">
+          <span class="muted" style="font-weight:700">WhatsApp number:</span>
+          <select id="slotSelect" class="slot-select" aria-label="Active WhatsApp number"></select>
+        </span>
         <div class="spacer"></div>
         <button class="btn small secondary" id="themeBtn" type="button">Dark mode</button>
       </div>
@@ -1135,6 +1138,8 @@ function progressLevel(a) {
 
 function renderAgent(a) {
   agent = a;
+  slotInfo[currentSlot] = a || null;
+  renderSlotButtons();
   const has = !!a;
   $('setupCard').classList.toggle('hidden', has);
   $('controlWrap').classList.toggle('hidden', !has);
@@ -1426,6 +1431,7 @@ async function enterDashboard() {
     if (a) startPolling();
   } catch (err) { toast(err.message, true); }
   renderSlotButtons();
+  loadSlotInfo();
   syncThemeBtn();
   loadMe();
   loadAnnouncements();
@@ -2105,10 +2111,49 @@ $('annList').addEventListener('click', async (e) => {
   } catch (err) { toast(err.message, true); }
 });
 
-/* ---------------- v3: second number (slot switcher) ---------------- */
+/* ---------------- v3: second number (WhatsApp number selector) ---------------- */
+/* Last known agent payload per slot: undefined = not fetched yet, null = no agent. */
+const slotInfo = { 1: undefined, 2: undefined };
+function slotLabel(n) {
+  const a = slotInfo[n];
+  if (a) {
+    const raw = a.number || (a.settings && a.settings.pairingNumber) || '';
+    const d = String(raw).replace(/\D/g, '');
+    if (d) return '+' + d;
+    return 'WhatsApp number';
+  }
+  return n === 2 ? 'Add second number' : 'WhatsApp number';
+}
 function renderSlotButtons() {
-  $('slot1Btn').className = 'btn small' + (currentSlot === 1 ? '' : ' secondary');
-  $('slot2Btn').className = 'btn small' + (currentSlot === 2 ? '' : ' secondary');
+  const wrap = $('slotWrap');
+  const sel = $('slotSelect');
+  if (!wrap || !sel) return;
+  /* No agent on the first number yet — setup state, nothing to switch. */
+  if (slotInfo[1] === null) { wrap.classList.add('hidden'); return; }
+  wrap.classList.remove('hidden');
+  /* Rebuild options only when a label actually changed, so a status poll
+     never disturbs the control; the active slot is always re-asserted. */
+  const want = [slotLabel(1), slotLabel(2)];
+  if (sel.options.length !== 2 || sel.options[0].textContent !== want[0] || sel.options[1].textContent !== want[1]) {
+    sel.innerHTML = '';
+    want.forEach((label, i) => {
+      const o = document.createElement('option');
+      o.value = String(i + 1);
+      o.textContent = label;
+      sel.appendChild(o);
+    });
+  }
+  sel.value = String(currentSlot);
+}
+async function loadSlotInfo() {
+  /* Fetch the other slot's status so its real number can be shown too
+     (the current slot's payload is kept fresh by renderAgent). */
+  const other = currentSlot === 1 ? 2 : 1;
+  try {
+    const d = await api('/api/me/agent', { headers: { 'X-Agent-Slot': String(other) } });
+    slotInfo[other] = d.agent || null;
+  } catch { /* ignore — labels fall back gracefully */ }
+  renderSlotButtons();
 }
 async function switchSlot(n) {
   if (n === currentSlot) return;
@@ -2130,8 +2175,7 @@ async function switchSlot(n) {
   } catch (err) { toast(err.message, true); }
   refreshConversations();
 }
-$('slot1Btn').addEventListener('click', () => switchSlot(1));
-$('slot2Btn').addEventListener('click', () => switchSlot(2));
+$('slotSelect').addEventListener('change', () => switchSlot(Number($('slotSelect').value)));
 
 /* ---------------- v3: dark mode ---------------- */
 function syncThemeBtn() {
