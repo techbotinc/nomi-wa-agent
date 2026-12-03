@@ -7,7 +7,8 @@
 <meta name="description" content="A personal AI agent for WhatsApp that replies on your behalf when you can't. Link your number, set your rules, and never leave a message unanswered.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#15AF7F">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -17,221 +18,328 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
 </script>
 <style>
   :root{
-    --bg:#F4F5F8; --card:#FFFFFF; --ink:#10131A; --body:#5B6070;
-    --green:#15AF7F; --cta:#0F8F68; --cta-dark:#0C7A5B; --border:#E4E7EE;
+    --bg:#F9F9FF; --card:#FFFFFF; --ink:#191B23; --body:#3D4A42;
+    --green:#15AF7F; --cta:#006C4C; --cta-dark:#00573F; --border:#E6E8F2;
     --shadow:0 4px 20px rgba(16,19,26,.04);
-    --green-soft:#E5F6F0; --green-border:#BFE9DA;
-    --danger:#B3261E; --danger-soft:#FDECEA;
-    --field:#F1F3F7; --track:#DFE3EB;
-    --headbg:rgba(244,245,248,.88); --tabbg:rgba(255,255,255,.92);
+    --green-soft:rgba(21,175,127,.12); --green-border:rgba(21,175,127,.35);
+    --danger:#BA1A1A; --danger-soft:#FFDAD6;
+    --field:#F2F3FD; --field2:#ECEDF8; --track:#E0E2EC;
+    --mint:#8BF7C9; --mint-ink:#007352;
+    --headbg:rgba(249,249,255,.85); --tabbg:rgba(249,249,255,.92);
   }
   *{box-sizing:border-box;margin:0;padding:0}
   html{scroll-behavior:smooth}
-  body{font-family:"Manrope",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--body);font-size:15px;line-height:1.55}
+  body{font-family:"Manrope",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--body);font-size:14px;line-height:1.5}
   h1,h2,h3,.brand-name{font-family:"Manrope",system-ui,sans-serif;color:var(--ink);letter-spacing:-.015em}
   a{color:var(--cta);text-decoration:none}
   .hidden{display:none!important}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
   @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+  /* Material Symbols (same icon font as the design mock) */
+  .material-symbols-outlined{font-family:"Material Symbols Outlined";font-weight:normal;font-style:normal;line-height:1;letter-spacing:normal;text-transform:none;display:inline-block;white-space:nowrap;word-wrap:normal;direction:ltr;-webkit-font-smoothing:antialiased;font-variation-settings:"FILL" 0,"wght" 400,"GRAD" 0,"opsz" 24;user-select:none}
+  .ms-fill{font-variation-settings:"FILL" 1,"wght" 400,"GRAD" 0,"opsz" 24}
+  /* mock type scale */
+  .t-headline-lg{font-size:28px;line-height:36px;letter-spacing:-.02em;font-weight:700}
+  .t-headline-md{font-size:22px;line-height:28px;letter-spacing:-.015em;font-weight:700}
+  .t-headline-sm{font-size:18px;line-height:24px;letter-spacing:-.01em;font-weight:700}
+  .t-title-lg{font-size:16px;line-height:22px;font-weight:700}
+  .t-title-md{font-size:15px;line-height:20px;font-weight:600}
+  .t-body-lg{font-size:16px;line-height:24px;font-weight:400}
+  .t-body-md{font-size:14px;line-height:20px;font-weight:400}
+  .t-body-sm{font-size:13px;line-height:18px;font-weight:400}
+  .t-label-lg{font-size:14px;line-height:20px;font-weight:600}
+  .t-label-md{font-size:12px;line-height:16px;letter-spacing:.01em;font-weight:600}
+  .t-label-sm{font-size:11px;line-height:14px;letter-spacing:.02em;font-weight:500}
 
   /* ---------- layout ---------- */
   .wrap{max-width:1180px;margin:0 auto;padding:0 20px}
-  .wrap-dash{max-width:720px;margin:0 auto;padding:0 16px 40px}
-
-  /* ---------- header ---------- */
-  header.site{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.94);backdrop-filter:blur(14px);box-shadow:0 1px 8px rgba(16,19,26,.04)}
-  .nav{display:flex;align-items:center;gap:12px;padding:11px 0;min-height:64px}
-  .brand{display:flex;align-items:center;gap:11px}
-  .logo{width:36px;height:36px;border-radius:10px;background:var(--green);display:flex;align-items:center;justify-content:center;flex:none}
-  .logo svg{width:21px;height:21px;fill:#fff}
-  .brand-name{font-size:16.5px;font-weight:700;line-height:1.15}
-  .brand-sub{font-size:12px;color:var(--body);font-weight:500}
+  .wrap-l{max-width:1280px;margin:0 auto;padding:0 24px}
+  @media(min-width:1024px){.wrap-l{padding:0 48px}}
+  .wrap-dash{max-width:720px;margin:0 auto;padding:0 20px 40px}
   .spacer{flex:1}
-  .nav a.navlink{color:var(--body);font-weight:600;font-size:14px;margin-right:20px}
-  .nav a.navlink:hover{color:var(--ink)}
-  @media(max-width:680px){.nav a.navlink{display:none}}
+
+  /* ---------- landing header (mock: fixed, white/95, h-16) ---------- */
+  #view-landing{padding-top:64px}
+  header.site{position:fixed;top:0;left:0;right:0;z-index:50;background:rgba(255,255,255,.95);backdrop-filter:blur(20px);box-shadow:0 1px 8px rgba(0,0,0,.04)}
+  .nav{display:flex;align-items:center;justify-content:space-between;height:64px;gap:12px}
+  .brand{display:flex;align-items:center;gap:8px;white-space:nowrap}
+  .logo{width:32px;height:32px;border-radius:8px;background:var(--green);display:flex;align-items:center;justify-content:center;flex:none}
+  .logo .material-symbols-outlined{font-size:20px;color:#003A27}
+  .brand-name{font-size:16px;font-weight:700;line-height:22px;color:var(--ink)}
+  .brand-sub{font-size:12px;color:var(--body);font-weight:500}
+  .navlinks{display:none;align-items:center;gap:32px}
+  @media(min-width:768px){.navlinks{display:flex}}
+  .navlinks a{color:var(--body);font-weight:600;font-size:14px}
+  .navlinks a:hover{color:var(--ink)}
+  .nav-r{display:flex;align-items:center;gap:16px}
+  .navlogin{background:none;border:0;cursor:pointer;font:inherit;font-weight:600;font-size:14px;color:var(--body);padding:8px 2px}
+  .navlogin:hover{color:var(--ink)}
+  .btn.navstart{padding:8px 20px}
+  .dash-ava{width:32px;height:32px;border-radius:50%;background:var(--cta);color:#fff;border:0;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none;padding:0}
+  .dash-ava .material-symbols-outlined{font-size:18px}
 
   /* ---------- buttons ---------- */
-  .btn{display:inline-block;font:inherit;font-weight:700;cursor:pointer;border:none;background:var(--cta);color:#fff;border-radius:999px;padding:13px 24px;font-size:15px;box-shadow:0 4px 14px rgba(15,143,104,.22);text-align:center;transition:background .15s,transform .1s}
+  .btn{display:inline-block;font:inherit;font-weight:600;cursor:pointer;border:none;background:var(--cta);color:#fff;border-radius:999px;padding:12px 24px;font-size:14px;box-shadow:0 4px 14px rgba(0,108,76,.20);text-align:center;transition:background .15s,transform .1s}
   .btn:hover{background:var(--cta-dark)}
   .btn:active{transform:scale(.98);opacity:.9}
   .btn.block{width:100%;display:block}
-  .btn.secondary{background:var(--card);color:var(--ink);border:1px solid var(--border);box-shadow:0 2px 8px rgba(16,19,26,.04)}
-  .btn.secondary:hover{background:#F7F8FA}
-  .btn.ghost-green{background:var(--green-soft);color:var(--cta);border:1px solid var(--green-border);box-shadow:none}
-  .btn.small{padding:8px 16px;font-size:13.5px;border-radius:999px;width:auto}
-  .slot-select{width:auto;max-width:62vw;font-size:13.5px;font-weight:600;padding:8px 30px 8px 14px;border-radius:999px;background:var(--card);border:1px solid var(--border);box-shadow:0 2px 8px rgba(16,19,26,.04);cursor:pointer}
-  .slot-select:focus{border-color:var(--green);background:var(--card);box-shadow:0 0 0 3px rgba(21,175,127,.15)}
+  .btn.big{padding:14px 28px}
+  .btn.secondary{background:var(--card);color:var(--ink);border:0;box-shadow:0 2px 10px rgba(16,19,26,.06)}
+  .btn.secondary:hover{background:var(--field)}
+  .btn.ghost-green{background:rgba(21,175,127,.10);color:var(--cta);border:0;box-shadow:none}
+  .btn.ghost-green:hover{background:rgba(21,175,127,.20)}
+  .btn.small{padding:10px 20px;font-size:14px;border-radius:999px;width:auto}
+  .btn.tall{padding:12px 20px}
+  .btn.sendbtn{height:44px;padding:0 16px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+  .btn.sendbtn .material-symbols-outlined{font-size:18px}
+  .slot-select{width:auto;max-width:62vw;font-size:13px;font-weight:600;padding:8px 32px 8px 14px;border-radius:999px;background-color:var(--card);border:0;box-shadow:0 2px 8px rgba(16,19,26,.05);cursor:pointer;color:var(--ink)}
+  .slot-select:focus{box-shadow:0 0 0 3px rgba(21,175,127,.15)}
   .btn.danger{background:var(--card);color:var(--danger);border:1px solid #F0C4C0;box-shadow:none}
   .btn.danger:hover{background:var(--danger-soft)}
   .btn:disabled{opacity:.55;cursor:not-allowed}
 
-  /* ---------- hero ---------- */
-  .hero{padding:54px 0 46px;text-align:center}
-  @media(min-width:920px){.hero{display:grid;grid-template-columns:1.05fr .95fr;gap:52px;align-items:center;text-align:left;padding:76px 0 64px}}
-  .hero .kicker{display:inline-flex;align-items:center;background:var(--green-soft);color:var(--cta);font-weight:700;font-size:12.5px;padding:6px 14px;border-radius:999px;margin-bottom:20px}
-  .hero .kicker:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:8px;animation:pulse 1.8s infinite}
-  .hero h1{font-size:clamp(31px,5.6vw,44px);font-weight:800;line-height:1.16;letter-spacing:-.02em;max-width:560px}
-  .hero h1 .hl{color:var(--cta)}
-  .hero p{font-size:16.5px;max-width:520px;margin:18px 0 0}
-  @media(max-width:919px){.hero h1{margin:0 auto}.hero p{margin-left:auto;margin-right:auto}.hero .ctas{justify-content:center}}
-  .hero .ctas{margin-top:28px;display:flex;gap:12px;flex-wrap:wrap}
-  .hero .btn{padding:14px 28px}
-  .hero .fineprint{margin-top:14px;font-size:13px}
-  /* phone mockup (hero visual, mirrors the dashboard) */
-  .ph{width:350px;max-width:88vw;margin:38px auto 0;background:#2D3038;border-radius:38px;padding:11px;box-shadow:0 30px 60px rgba(16,19,26,.22)}
-  @media(min-width:920px){.ph{margin:0 0 0 auto}}
-  .ph-screen{background:var(--bg);border-radius:28px;overflow:hidden;padding:16px 14px;display:flex;flex-direction:column;gap:11px;text-align:left}
-  .ph-top{display:flex;align-items:center;gap:8px}
+  /* ---------- hero (mock: py-20 / lg:py-28, 12-col grid) ---------- */
+  .hero{padding:80px 0}
+  @media(min-width:1024px){.hero{display:grid;grid-template-columns:1fr 1fr;gap:64px;align-items:center;padding:112px 0}}
+  .hero .kicker{display:inline-flex;align-items:center;gap:8px;background:rgba(21,175,127,.10);color:var(--cta);font-weight:600;font-size:12px;letter-spacing:.01em;padding:6px 14px;border-radius:999px;margin-bottom:24px}
+  .hero .kicker .kdot{width:8px;height:8px;border-radius:50%;background:var(--green);animation:pulse 1.8s infinite;flex:none}
+  .hero h1{font-size:28px;line-height:36px;font-weight:700;letter-spacing:-.02em;max-width:560px;margin-bottom:24px}
+  @media(min-width:1024px){.hero h1{font-size:44px;line-height:52px}}
+  .hero p{font-size:16px;line-height:24px;max-width:576px;margin-bottom:40px}
+  .hero .ctas{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+  /* phone mockup (hero visual — mirrors the mock's phone) */
+  .ph{width:100%;max-width:360px;margin:48px auto 0;background:#2D3038;border-radius:36px;padding:12px;box-shadow:0 25px 50px -12px rgba(16,19,26,.35)}
+  @media(min-width:1024px){.ph{margin:0 0 0 auto}}
+  .ph-screen{background:var(--bg);border-radius:28px;overflow:hidden;text-align:left}
+  .ph-top{background:var(--card);padding:16px 20px 12px;display:flex;align-items:center;gap:8px}
   .ph-top .logo{width:28px;height:28px;border-radius:8px}
-  .ph-top .logo svg{width:16px;height:16px}
-  .ph-top b{color:var(--ink);font-size:13.5px}
-  .ph-top>svg{width:19px;height:19px;fill:var(--body)}
-  .ph-card{background:var(--card);border-radius:12px;box-shadow:0 2px 10px rgba(16,19,26,.05);padding:13px 14px}
-  .ph-lab{font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--body)}
-  .ph-num{font-size:16.5px;font-weight:700;color:var(--ink);margin-top:3px}
-  .ph-live{display:inline-flex;align-items:center;gap:5px;background:var(--green-soft);color:var(--cta);font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:999px}
+  .ph-top .logo .material-symbols-outlined{font-size:16px}
+  .ph-top b{color:var(--ink);font-size:15px;font-weight:600}
+  .ph-top .material-symbols-outlined.bell-ic{margin-left:auto;font-size:20px;color:var(--body)}
+  .ph-body{padding:16px;display:flex;flex-direction:column;gap:16px}
+  .ph-card{background:var(--card);border-radius:12px;box-shadow:0 1px 3px rgba(16,19,26,.06);padding:16px}
+  .ph-lab{font-size:11px;font-weight:500;letter-spacing:.05em;text-transform:uppercase;color:var(--body)}
+  .ph-num{font-size:16px;font-weight:700;color:var(--ink);margin-top:8px;line-height:22px}
+  .ph-live{display:inline-flex;align-items:center;gap:6px;background:rgba(21,175,127,.15);color:var(--cta);font-size:11px;font-weight:500;padding:2px 10px;border-radius:999px}
   .ph-live i{width:6px;height:6px;border-radius:50%;background:var(--green);display:block}
-  .ph-ok{display:flex;align-items:center;gap:6px;color:var(--cta);font-size:12px;font-weight:600;margin-top:7px}
-  .ph-ok svg{width:15px;height:15px;stroke:var(--green);fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
-  .ph-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-  .ph-tile{background:var(--card);border-radius:12px;box-shadow:0 2px 10px rgba(16,19,26,.05);padding:10px 11px}
-  .ph-tile span{font-size:10px;font-weight:600;color:var(--body);display:block;line-height:1.3}
-  .ph-tile b{font-size:19px;color:var(--green);font-weight:800}
-  .ph-chart{display:flex;align-items:flex-end;gap:6px;height:74px;padding-top:8px}
-  .ph-bar{flex:1;background:var(--green);border-radius:5px 5px 2px 2px;opacity:.4}
-  .ph-bar:last-child{opacity:1}
+  .ph-ok{display:flex;align-items:center;gap:6px;color:var(--cta);font-size:12px;font-weight:600;margin-top:8px}
+  .ph-ok .material-symbols-outlined{font-size:16px;color:var(--cta)}
+  .ph-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .ph-tile{background:var(--card);border-radius:12px;box-shadow:0 1px 3px rgba(16,19,26,.06);padding:12px}
+  .ph-tile span{font-size:11px;font-weight:500;color:var(--body);display:block;line-height:1.3;margin-bottom:4px}
+  .ph-tile b{font-size:22px;line-height:28px;color:var(--cta);font-weight:700;letter-spacing:-.015em}
+  .ph-bars{display:flex;align-items:flex-end;gap:8px;padding-top:8px}
+  .ph-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px}
+  .ph-bar{width:100%;background:var(--green);border-radius:6px 6px 0 0}
+  .ph-col span{font-size:11px;font-weight:500;color:var(--body)}
 
-  /* ---------- sections / cards ---------- */
-  section.block{padding:54px 0}
+  /* ---------- sections / cards (mock: py-20 lg:py-24) ---------- */
+  section.block{padding:80px 0}
+  @media(min-width:1024px){section.block{padding:96px 0}}
   section.block.band{background:var(--card)}
-  .eyebrow{font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--cta);margin-bottom:10px}
-  section.block h2{font-size:clamp(24px,4vw,30px);font-weight:800;letter-spacing:-.02em}
-  section.block .lead{max-width:560px;margin:10px 0 0}
-  .grid{display:grid;gap:14px;margin-top:28px}
-  .grid.c3{grid-template-columns:repeat(3,1fr)}
+  .eyebrow{display:block;font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--cta);margin-bottom:12px}
+  section.block h2{font-size:28px;line-height:36px;font-weight:700;letter-spacing:-.02em}
+  .sec-head{max-width:640px;margin-bottom:56px}
+  .sec-head.center{margin-left:auto;margin-right:auto;text-align:center}
+  .grid{display:grid;gap:14px}
+  .grid.c3{grid-template-columns:repeat(3,1fr);gap:32px}
+  .grid.c4{grid-template-columns:repeat(4,1fr);gap:24px}
   .grid.c2{grid-template-columns:repeat(2,1fr)}
-  @media(max-width:900px){.grid.c3{grid-template-columns:1fr 1fr}}
-  @media(max-width:640px){.grid.c3,.grid.c2{grid-template-columns:1fr}}
-  .card{background:var(--card);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);padding:20px}
-  .card h3{font-size:16px;font-weight:700;margin-bottom:6px;letter-spacing:-.01em}
-  .step-num{width:44px;height:44px;border-radius:50%;background:var(--green-soft);color:var(--cta);font-weight:800;display:flex;align-items:center;justify-content:center;margin-bottom:14px;font-size:17px}
-  .feat{display:flex;flex-direction:column;align-items:flex-start}
-  .feat .tick{flex:none;width:44px;height:44px;border-radius:12px;background:var(--green-soft);display:flex;align-items:center;justify-content:center;margin-bottom:14px}
-  .feat .tick svg{width:20px;height:20px;stroke:var(--cta);stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round}
-  .price-card{max-width:460px;margin:28px 0 0;padding:28px}
-  .price-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
-  .price-top h3{margin:0;font-size:19px}
-  .tag-pill{font-size:11px;font-weight:700;padding:4px 11px;border-radius:999px;background:var(--field);color:var(--body)}
-  .price-card .price{font-size:42px;font-weight:800;color:var(--ink);letter-spacing:-.02em;line-height:1.1}
-  .price-card ul{list-style:none;margin:18px 0 22px;display:grid;gap:10px}
-  .price-card ul li{display:flex;gap:10px;align-items:flex-start;font-size:14.5px}
-  .price-card ul li svg{flex:none;width:16px;height:16px;stroke:var(--cta);stroke-width:3;fill:none;margin-top:4px;stroke-linecap:round;stroke-linejoin:round}
+  @media(max-width:1023px){.grid.c4{grid-template-columns:1fr 1fr}.grid.c3{grid-template-columns:1fr}}
+  @media(max-width:640px){.grid.c4,.grid.c2{grid-template-columns:1fr}}
+  .card{background:var(--card);border:0;border-radius:14px;box-shadow:var(--shadow);padding:20px}
+  .card h3{font-size:16px;line-height:22px;font-weight:700;margin-bottom:6px;letter-spacing:-.01em}
+  .card-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .card-head h3{margin:0}
+  .step-card{padding:32px;display:flex;flex-direction:column;gap:16px}
+  .step-card h3{font-size:18px;line-height:24px;margin:0}
+  .step-card p{font-size:14px;line-height:20px}
+  .step-num{width:44px;height:44px;border-radius:50%;background:rgba(21,175,127,.12);color:var(--cta);font-weight:700;display:flex;align-items:center;justify-content:center;font-size:16px}
+  .feat{padding:24px;display:flex;flex-direction:column;gap:16px}
+  .feat h3{margin:0}
+  .feat p{font-size:14px;line-height:20px}
+  .feat .tick{flex:none;width:44px;height:44px;border-radius:12px;background:rgba(21,175,127,.10);display:flex;align-items:center;justify-content:center}
+  .feat .tick .material-symbols-outlined{font-size:24px;color:var(--green)}
+  .price-grid{display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:stretch}
+  @media(max-width:767px){.price-grid{grid-template-columns:1fr}}
+  .price-card{padding:32px;display:flex;flex-direction:column;justify-content:space-between;gap:32px;border-radius:12px}
+  .price-card.pro{box-shadow:0 8px 28px rgba(16,19,26,.08)}
+  .price-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+  .price-top h3{margin:0;font-size:22px;line-height:28px;font-weight:700}
+  .tag-pill{font-size:11px;font-weight:500;padding:4px 12px;border-radius:999px;background:var(--field);color:var(--body)}
+  .tag-pill.mint{background:rgba(21,175,127,.15);color:var(--cta)}
+  .price-card .price{font-size:28px;font-weight:700;color:var(--ink);letter-spacing:-.02em;line-height:36px}
+  .price-card .price .per{font-size:14px;font-weight:400;color:var(--body);letter-spacing:0}
+  .price-card .pdesc{margin-top:16px;font-size:14px;line-height:20px}
+  .price-card ul{list-style:none;margin-top:24px;display:grid;gap:8px}
+  .price-card ul li{display:flex;gap:10px;align-items:center;font-size:14px;color:var(--ink)}
+  .price-card ul li .material-symbols-outlined{flex:none;font-size:18px;color:var(--green)}
+  .price-soon{padding:14px 28px;border-radius:999px;background:var(--field);color:var(--body);text-align:center;font-weight:600;font-size:14px}
 
-  /* ---------- faq ---------- */
-  .faq-item{background:var(--bg);border-radius:12px;padding:17px 20px;margin-bottom:10px}
-  .faq-q{width:100%;background:none;border:0;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:14px;text-align:left;font:700 15.5px "Manrope",system-ui,sans-serif;color:var(--ink);padding:0}
-  .faq-q .chev{flex:none;width:20px;height:20px;stroke:var(--body);fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
-  .faq-item.open .faq-q .chev{transform:rotate(180deg);stroke:var(--cta)}
-  .faq-a{margin-top:9px;font-size:14.5px}
+  /* ---------- faq (mock: white band, lavender items, p-6) ---------- */
+  .faq-item{background:var(--bg);border-radius:12px;padding:24px;margin-bottom:16px}
+  .faq-item:last-child{margin-bottom:0}
+  .faq-q{width:100%;background:none;border:0;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:16px;text-align:left;font:700 16px/22px "Manrope",system-ui,sans-serif;color:var(--ink);padding:0}
+  .faq-q .chev{flex:none;font-size:24px;color:var(--body);transition:transform .2s}
+  .faq-item.open .faq-q .chev{transform:rotate(180deg);color:var(--cta)}
+  .faq-a{margin-top:12px;font-size:14px;line-height:20px}
 
-  /* ---------- footer ---------- */
-  footer.site{background:#2D3038;color:#C9CDD6;padding:36px 0 40px}
-  footer.site .row{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
-  footer.site .brand-name{color:#fff}
-  footer.site .brand-sub{color:#9BA1AF}
-  footer.site p{font-size:13.5px;color:#9BA1AF}
-  footer.site a.flink{color:#C9CDD6;font-weight:600;font-size:14px;margin-right:18px}
-  footer.site a.flink:hover{color:#fff}
+  /* ---------- footer (mock: #2D3038, py-12) ---------- */
+  footer.site{background:#2D3038;color:#EFF0FB;padding:48px 0}
+  footer.site .frow{display:flex;gap:24px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+  footer.site .brand-name{color:#EFF0FB}
+  footer.site p{font-size:13px;line-height:18px;color:rgba(239,240,251,.6)}
+  footer.site nav a{color:rgba(239,240,251,.8);font-weight:600;font-size:14px;margin-right:24px}
+  footer.site nav a:last-child{margin-right:0}
+  footer.site nav a:hover{color:#EFF0FB}
 
   /* ---------- auth ---------- */
   .auth-wrap{max-width:440px;margin:0 auto;padding:44px 16px 60px}
-  .auth-card{background:var(--card);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);padding:26px}
-  .auth-card h2{font-size:22px;font-weight:800;margin-bottom:4px;letter-spacing:-.02em}
+  .auth-card{background:var(--card);border:0;border-radius:14px;box-shadow:var(--shadow);padding:26px}
+  .auth-card h2{font-size:22px;font-weight:700;margin-bottom:4px;letter-spacing:-.015em}
   .auth-switch{margin-top:16px;text-align:center;font-size:14px}
 
-  /* ---------- forms ---------- */
-  label{display:block;font-size:12.5px;font-weight:600;color:var(--body);letter-spacing:.01em;margin:15px 0 6px}
+  /* ---------- forms (mock fields: #F2F3FD, radius 12, px-4 py-3) ---------- */
+  label{display:block;font-size:12px;font-weight:600;color:var(--body);letter-spacing:.01em;margin:15px 0 6px}
   label:first-of-type{margin-top:0}
   .hint{font-size:12.5px;color:var(--body);font-weight:400;margin-top:3px}
-  input[type="text"],input[type="email"],input[type="password"],input[type="number"],input[type="time"],input[type="tel"],textarea,select{width:100%;font:inherit;font-size:14.5px;padding:12px 14px;border:1px solid transparent;border-radius:12px;background:var(--field);color:var(--ink);outline:none}
-  input:focus,textarea:focus,select:focus{border-color:var(--green);background:var(--card);box-shadow:0 0 0 3px rgba(21,175,127,.15)}
+  input[type="text"],input[type="email"],input[type="password"],input[type="number"],input[type="time"],input[type="tel"],textarea,select{width:100%;font:inherit;font-size:14px;padding:12px 16px;border:0;border-radius:12px;background:var(--field);color:var(--ink);outline:none}
+  input::placeholder,textarea::placeholder{color:var(--body)}
+  input:focus,textarea:focus,select:focus{background:var(--field2)}
+  select{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%233D4A42' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='5 9.5 12 16.5 19 9.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;padding-right:42px;cursor:pointer}
   textarea{min-height:76px;resize:vertical}
-  .switch-row{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-top:1px solid var(--border);color:var(--ink);font-weight:600;font-size:14.5px}
-  .switch{position:relative;width:50px;height:28px;flex:none;margin:0}
+  .switch-row{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-top:1px solid var(--border);color:var(--ink);font-weight:600;font-size:14px}
+  .switch{position:relative;width:48px;height:28px;flex:none;margin:0}
   .switch input{opacity:0;width:0;height:0}
   .track{position:absolute;inset:0;border-radius:999px;background:var(--track);transition:.15s;cursor:pointer}
-  .track:before{content:"";position:absolute;width:22px;height:22px;left:3px;top:3px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:.15s}
+  .track:before{content:"";position:absolute;width:20px;height:20px;left:4px;top:4px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:.15s}
   .switch input:checked + .track{background:var(--green)}
-  .switch input:checked + .track:before{transform:translateX(22px)}
+  .switch input:checked + .track:before{transform:translateX(20px)}
 
-  /* ---------- dashboard ---------- */
-  .dash-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--headbg);margin:0 -16px;padding:12px 16px 10px;border-bottom:1px solid var(--border)}
-  .dash-head h2{font-size:18px;font-weight:700}
+  /* ---------- dashboard top bar (mock: fixed 64px, title + bell + avatar) ---------- */
+  .dash-top{position:fixed;top:0;left:0;right:0;z-index:55;background:rgba(249,249,255,.8);backdrop-filter:blur(20px);box-shadow:0 1px 8px rgba(0,0,0,.04)}
+  .dash-top-in{max-width:720px;margin:0 auto;height:64px;padding:0 20px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .dash-title{font-size:18px;line-height:24px;font-weight:700;letter-spacing:-.01em;color:var(--ink)}
+  .dash-top-r{display:flex;align-items:center;gap:8px}
+  .hbtn{position:relative;width:44px;height:44px;border:0;background:transparent;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--body);flex:none;padding:0}
+  .hbtn:hover{color:var(--ink)}
+  .hbtn .material-symbols-outlined{font-size:24px}
+  .hbtn .n{position:absolute;top:6px;right:6px;background:var(--danger);color:#fff;font-size:11px;font-weight:500;min-width:18px;height:18px;border-radius:999px;display:flex;align-items:center;justify-content:center;padding:0 4px}
+  #slotBar{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+  #slotBar .sb-lab{font-size:12px;font-weight:600;letter-spacing:.01em;color:var(--body);flex:none}
   .pill{display:inline-flex;align-items:center;padding:5px 12px;border-radius:999px;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;background:#EEF1F5;color:var(--body);border:1px solid var(--border)}
-  .pill.on{background:var(--green-soft);color:var(--cta);border-color:var(--green-border)}
-  .pill.on:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:7px;animation:pulse 1.8s infinite}
-  .card.dash{margin-bottom:14px}
-  .muted{color:var(--body);font-size:13.5px}
-  .progress{display:flex;align-items:flex-start;margin:18px 0 8px}
-  .pstep{flex:1;text-align:center;position:relative}
-  .pstep .dot{width:28px;height:28px;border-radius:50%;background:var(--card);border:2px solid var(--border);color:var(--body);font-weight:700;font-size:12.5px;display:flex;align-items:center;justify-content:center;margin:0 auto;position:relative;z-index:1;font-family:"Manrope",sans-serif}
-  .pstep .lbl{font-size:11px;margin-top:6px;color:var(--body);font-weight:600;line-height:1.3}
-  .pstep:before{content:"";position:absolute;top:14px;left:-50%;width:100%;height:2px;background:var(--border)}
-  .pstep:first-child:before{display:none}
-  .pstep.done .dot{background:var(--green);border-color:var(--green);color:#fff}
+  /* LIVE pill (mock) */
+  .livepill{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:rgba(21,175,127,.15);color:var(--cta);font-size:12px;line-height:16px;font-weight:600;letter-spacing:.01em;white-space:nowrap}
+  .livepill .pdot{width:8px;height:8px;border-radius:50%;background:var(--green);animation:pulse 1.8s infinite;flex:none}
+  .livepill.off{background:var(--border);color:var(--body)}
+  .livepill.off .pdot{background:#6D7A72;animation:none}
+  .ai-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:var(--mint);color:var(--mint-ink);font-size:11px;line-height:14px;font-weight:500;letter-spacing:.02em;white-space:nowrap}
+  .ai-pill .pdot{width:8px;height:8px;border-radius:50%;background:var(--green);animation:pulse 1.8s infinite;flex:none}
+  .ai-pill.off{background:var(--border);color:var(--body)}
+  .ai-pill.off .pdot{background:#6D7A72;animation:none}
+  .tab-title{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0 16px}
+  .tab-title h1{font-size:22px;line-height:28px;font-weight:700;letter-spacing:-.015em;color:var(--ink)}
+  .card.dash{margin-bottom:16px}
+  .muted{color:var(--body);font-size:13px}
+  /* status card (mock) */
+  .st-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+  .st-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .sessok{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;letter-spacing:.01em;color:var(--body)}
+  .sessok .material-symbols-outlined{font-size:16px;color:var(--green)}
+  .sessok.off .material-symbols-outlined{color:var(--body)}
+  .st-num{font-size:18px;line-height:24px;font-weight:700;letter-spacing:-.01em;color:var(--ink);margin-top:4px}
+  .st-bot{width:40px;height:40px;border-radius:50%;background:rgba(21,175,127,.10);display:flex;align-items:center;justify-content:center;flex:none}
+  .st-bot .material-symbols-outlined{font-size:22px;color:var(--green)}
+  /* progress (mock: 28px filled circles on a line) */
+  .progress{display:flex;align-items:flex-start;margin:16px 0 8px;position:relative}
+  .progress .pline{position:absolute;top:13px;left:12.5%;width:75%;height:2px;background:rgba(21,175,127,.3);border-radius:2px}
+  .progress .pline i{display:block;height:100%;background:var(--green);border-radius:2px;width:0}
+  .pstep{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;position:relative;z-index:1}
+  .pstep .dot{width:28px;height:28px;border-radius:50%;background:var(--border);color:var(--body);font-weight:600;font-size:12px;display:flex;align-items:center;justify-content:center;font-family:"Manrope",sans-serif}
+  .pstep .dot .material-symbols-outlined{font-size:16px;color:#fff}
+  .pstep .lbl{font-size:11px;line-height:14px;color:var(--body);font-weight:500;letter-spacing:.02em;text-align:center;white-space:nowrap}
+  .pstep.done .dot{background:var(--green);color:#fff}
   .pstep.done .lbl{color:var(--ink)}
-  .pstep.done:before{background:var(--green)}
-  .pstep.now .dot{border-color:var(--green);color:var(--cta);background:var(--green-soft)}
-  .pairing-code{font-family:"Manrope",ui-monospace,monospace;font-size:clamp(30px,8vw,42px);font-weight:800;letter-spacing:.18em;color:var(--ink);text-align:center;background:var(--green-soft);border:1px dashed var(--green);border-radius:14px;padding:16px 8px;margin:12px 0}
-  .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:4px 0 14px}
-  @media(min-width:600px){.stats{grid-template-columns:repeat(4,1fr)}}
-  .stat{background:var(--field);border-radius:12px;padding:13px 14px}
+  .pstep.now .dot{background:var(--card);border:2px solid var(--green);color:var(--cta)}
+  .pstep.last.done .lbl{color:var(--cta);font-weight:600}
+  .pairing-code{font-family:"Manrope",ui-monospace,monospace;font-size:clamp(30px,8vw,42px);font-weight:700;letter-spacing:.18em;color:var(--ink);text-align:center;background:var(--green-soft);border:1px dashed var(--green);border-radius:14px;padding:16px 8px;margin:12px 0}
+  /* stat tiles (mock: #F2F3FD, radius 12, p-14, label + icon, 22px value) */
+  .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:16px}
+  .stat{background:var(--field);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:4px}
   .stat .s-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
-  .stat span{font-size:12px;font-weight:600;color:var(--body)}
-  .stat b{display:block;font-size:22px;font-weight:800;font-family:"Manrope",sans-serif;color:var(--ink);margin-top:3px;letter-spacing:-.01em}
-  .stat svg{width:18px;height:18px;stroke:var(--green);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
-  .stat.red svg{stroke:#A13D3A}
+  .stat span{font-size:12px;font-weight:600;letter-spacing:.01em;color:var(--body)}
+  .stat b{display:block;font-size:22px;line-height:28px;font-weight:700;font-family:"Manrope",sans-serif;color:var(--ink);letter-spacing:-.015em}
+  .stat .material-symbols-outlined{font-size:18px;color:var(--green);flex:none}
+  .stat.red .material-symbols-outlined{color:#A13D3A}
   .btn-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
   #logs{background:#10131A;color:#D7E3DC;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;line-height:1.55;padding:12px;border-radius:12px;height:260px;overflow-y:auto;white-space:pre-wrap;word-break:break-word}
-  .note{background:var(--green-soft);border:1px solid var(--green-border);color:#0B5C46;border-radius:12px;padding:10px 12px;font-size:13.5px;margin-top:10px}
-  #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 20px;border-radius:999px;font-size:14px;display:none;max-width:92vw;text-align:center;z-index:99;box-shadow:var(--shadow)}
+  .note{background:var(--green-soft);border:1px solid var(--green-border);color:#0B5C46;border-radius:12px;padding:10px 12px;font-size:13px;margin-top:10px}
+  #toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 20px;border-radius:999px;font-size:14px;display:none;max-width:92vw;text-align:center;z-index:99;box-shadow:var(--shadow)}
   #toast.err{background:var(--danger)}
 
   /* ---------- dashboard v2 additions ---------- */
-  .bell{position:relative;width:40px;height:40px;border:none;background:var(--card);border-radius:50%;box-shadow:0 2px 10px rgba(16,19,26,.07);display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
-  .bell svg{width:19px;height:19px;fill:var(--ink)}
-  .bell .n{position:absolute;top:-4px;right:-4px;background:#C0392B;color:#fff;font-size:10px;font-weight:700;min-width:18px;height:18px;border-radius:9px;display:flex;align-items:center;justify-content:center;padding:0 4px;border:2px solid var(--bg)}
-  .ava{width:38px;height:38px;border-radius:50%;background:var(--green);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex:none;font-family:"Manrope",sans-serif}
-  .rtag{font-weight:700;font-size:10.5px;padding:3px 9px;border-radius:999px;background:#FCF3E0;color:#B97E10;display:inline-block}
-  .rtag.g{background:var(--green-soft);color:var(--cta)}
-  .chip{display:inline-flex;align-items:center;gap:6px;background:var(--field);color:var(--ink);font-weight:600;font-size:12.5px;padding:6px 12px;border-radius:999px;margin:0 6px 6px 0}
-  .chip .x{color:var(--body);font-weight:800;cursor:pointer;padding:0 2px}
-  .chip .x:hover{color:#C0392B}
-  .bars{display:flex;align-items:flex-end;gap:8px;height:118px;margin:14px 0 26px}
-  .bar{flex:1;background:rgba(21,175,127,.14);border-radius:8px 8px 4px 4px;position:relative;min-height:4px}
-  .bar i{position:absolute;left:0;right:0;bottom:0;background:var(--green);border-radius:8px 8px 4px 4px;display:block;opacity:.55}
-  .bar:last-child i{opacity:1}
-  .bar span{position:absolute;bottom:-20px;left:0;right:0;text-align:center;font-size:10.5px;font-weight:600;color:var(--body)}
-  .conv{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--border);cursor:pointer;align-items:flex-start}
+  .ava{width:40px;height:40px;border-radius:50%;background:var(--green);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex:none;font-family:"Manrope",sans-serif}
+  .acct-row{display:flex;align-items:center;gap:12px}
+  .acct-row .g{flex:1;min-width:0}
+  .acct-row .g b{color:var(--ink);font-size:15px;display:block}
+  .rtag{font-weight:600;font-size:11px;padding:3px 9px;border-radius:999px;background:#FCF3E0;color:#B97E10;display:inline-block}
+  .rtag.g{background:rgba(21,175,127,.15);color:var(--cta)}
+  .chip{display:inline-flex;align-items:center;gap:6px;background:var(--field);color:var(--ink);font-weight:600;font-size:12px;padding:6px 12px;border-radius:999px;margin:0 6px 6px 0}
+  .chip .x{color:var(--body);cursor:pointer;display:inline-flex}
+  .chip .x .material-symbols-outlined{font-size:14px}
+  .chip .x:hover{color:var(--danger)}
+  /* 7-day chart (mock: track columns with inner fill, clickable) */
+  .bars{display:flex;gap:8px;padding-top:16px}
+  .cbar{flex:1;background:none;border:0;cursor:pointer;display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:0;font:inherit}
+  .cbar .ctrack{height:96px;background:var(--field);border-radius:8px;display:flex;align-items:flex-end;padding:4px}
+  .cbar .ctrack i{display:block;width:100%;background:rgba(21,175,127,.7);border-radius:6px;min-height:4px}
+  .cbar.today .ctrack i,.cbar.sel .ctrack i{background:var(--green)}
+  .cbar .cday{font-size:11px;font-weight:500;letter-spacing:.02em;color:var(--body);text-align:center}
+  .cbar.today .cday,.cbar.sel .cday{color:var(--cta);font-weight:600}
+  .chart-pill{display:inline-flex;padding:4px 10px;border-radius:999px;background:rgba(21,175,127,.10);color:var(--cta);font-size:11px;font-weight:500;letter-spacing:.02em;white-space:nowrap}
+  /* report card (mock: title + summary + View report pill) */
+  .rep-row{display:flex;align-items:center;justify-content:space-between;gap:16px}
+  .rep-l{min-width:0}
+  .rep-l h3{margin:0 0 4px}
+  .rep-l p{font-size:13px;line-height:18px;color:var(--body);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  /* inbox (mock: search pill, chips, list card with inset dividers) */
+  #inboxCard{background:none;box-shadow:none;padding:0;border-radius:0;overflow:visible}
+  .searchpill{display:flex;align-items:center;background:var(--card);border-radius:999px;box-shadow:var(--shadow);height:48px;padding:0 16px;margin-bottom:12px}
+  .searchpill .material-symbols-outlined{font-size:20px;color:var(--body);margin-right:8px;flex:none}
+  .searchpill input{flex:1;min-width:0;background:transparent;border:0;padding:0;font-size:14px;color:var(--ink)}
+  .searchpill input:focus{background:transparent}
+  .conv-card{background:var(--card);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
+  .conv-card .empty{padding:16px}
+  .conv{display:flex;gap:16px;margin:0 16px;padding:16px 0;border-bottom:1px solid var(--field);cursor:pointer;align-items:flex-start}
   .conv:last-of-type{border-bottom:0}
-  .conv .ic{width:48px;height:48px;border-radius:50%;background:var(--green-soft);color:var(--cta);font-weight:700;display:flex;align-items:center;justify-content:center;font-size:15px;flex:none;font-family:"Manrope",sans-serif}
+  .conv .ic{width:48px;height:48px;border-radius:50%;font-weight:600;display:flex;align-items:center;justify-content:center;font-size:15px;flex:none;font-family:"Manrope",sans-serif}
   .conv .b{flex:1;min-width:0}
-  .conv .b b{color:var(--ink);font-size:14.5px;font-weight:700}
-  .conv .b p{font-size:12.5px;color:var(--body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .conv .tm{font-size:11px;color:var(--body);text-align:right;flex:none}
-  .conv .tm .btn.small{padding:5px 12px;font-size:12px}
-  .un,.unread{background:var(--green);color:#fff;font-size:10.5px;font-weight:700;border-radius:999px;min-width:20px;height:20px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;flex:none;align-self:center}
-  .star{color:#B97E10;font-size:13px}
-  .conv-detail{padding:2px 0 12px 60px}
+  .conv .r1{display:flex;align-items:flex-start;justify-content:space-between;gap:4px}
+  .conv .nm{display:flex;align-items:center;gap:6px;min-width:0}
+  .conv .nm .pin-ic{font-size:15px;color:var(--cta);flex:none}
+  .conv .nm b{color:var(--ink);font-size:15px;line-height:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .conv .tagchip{flex:none;padding:2px 8px;border-radius:999px;background:var(--mint);color:var(--mint-ink);font-size:11px;font-weight:500;letter-spacing:.02em}
+  .conv .tm{font-size:11px;font-weight:500;letter-spacing:.02em;color:var(--body);flex:none;padding-top:2px;white-space:nowrap}
+  .conv .tm.unr{color:var(--cta);font-weight:600}
+  .conv .r2{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px}
+  .conv .pv{font-size:13px;line-height:18px;color:var(--body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:4px;min-width:0}
+  .conv .pv .material-symbols-outlined{font-size:16px;flex:none}
+  .conv .pv.unr{color:var(--ink)}
+  .un,.unread{background:var(--green);color:#fff;font-size:11px;font-weight:500;border-radius:999px;min-width:20px;height:20px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+  .conv-detail{margin:0 16px;padding:0 0 16px 64px;border-bottom:1px solid var(--field)}
+  .conv-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
   .feed{font-size:12.5px}
   .feed .ev{display:flex;gap:9px;padding:8px 0;border-bottom:1px dashed var(--border)}
   .feed .ev:last-child{border:0}
   .feed .tm{color:var(--body);font-size:11px;flex:none;width:62px}
-  .chatbox{background:var(--field);border-radius:12px;padding:12px;min-height:60px}
-  .bub{max-width:82%;padding:9px 12px;border-radius:14px;font-size:13px;margin-bottom:7px;color:var(--ink);width:fit-content;white-space:pre-wrap;word-break:break-word}
-  .bub.me{background:rgba(21,175,127,.13);margin-left:auto;border-bottom-right-radius:4px}
-  .bub.ag{background:var(--card);border:1px solid var(--border);border-bottom-left-radius:4px}
-  .bub:last-child{margin-bottom:0}
+  /* chat bubbles (mock: user lavender left, agent green-tint right) */
+  .chatbox{display:flex;flex-direction:column;gap:10px}
+  .bub{max-width:85%;padding:10px 14px;border-radius:14px;font-size:14px;line-height:20px;color:var(--ink);width:fit-content;white-space:pre-wrap;word-break:break-word}
+  .bub.me{background:var(--field);align-self:flex-start;border-top-left-radius:4px}
+  .bub.ag{background:rgba(21,175,127,.12);align-self:flex-end;border-top-right-radius:4px}
+  .tbub{max-width:82%;padding:9px 12px;border-radius:14px;font-size:13px;color:var(--ink);width:fit-content;white-space:pre-wrap;word-break:break-word}
+  .tbub.in{background:var(--field);align-self:flex-start;border-top-left-radius:4px}
+  .tbub.out{background:rgba(21,175,127,.12);align-self:flex-end;border-top-right-radius:4px}
   .profs{display:flex;gap:8px;margin-top:4px}
   .prof{flex:1;text-align:center;border:1.5px solid var(--border);border-radius:12px;padding:10px 4px;font-weight:700;font-size:12.5px;color:var(--ink);background:var(--card);cursor:pointer}
   .prof.on{border-color:var(--green);background:var(--green-soft);color:var(--cta)}
@@ -242,40 +350,46 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
   .kv:last-child{border:0}
   .kv .g{flex:1;min-width:0}
   .kv .g b{color:var(--ink);font-size:13px;display:block}
-  .inline-row{display:flex;gap:8px;flex-wrap:nowrap;margin-top:8px}
+  .inline-row{display:flex;gap:8px;flex-wrap:nowrap;margin-top:8px;align-items:center}
   .inline-row .grow{flex:1;min-width:0}
   .inline-row .btn{flex:none}
-  #convSearch{border-radius:999px;padding:11px 16px}
-  #convFilters{display:flex;overflow-x:auto;padding:2px 0 4px}
-  .fchip{flex:none;display:inline-block;padding:7px 14px;border-radius:999px;border:1px solid var(--border);background:var(--card);color:var(--body);font-size:12.5px;font-weight:700;cursor:pointer;margin:0 6px 2px 0;box-shadow:0 2px 8px rgba(16,19,26,.03)}
-  .fchip.on{background:var(--green);color:#fff;border-color:var(--green)}
+  #convFilters{display:flex;gap:8px;overflow-x:auto;padding:4px 0;margin-bottom:12px;scrollbar-width:none}
+  #convFilters::-webkit-scrollbar{display:none}
+  .fchip{flex:none;display:inline-block;padding:6px 16px;border-radius:999px;border:0;background:var(--card);color:var(--body);font-size:12px;font-weight:600;letter-spacing:.01em;cursor:pointer;box-shadow:0 2px 10px rgba(16,19,26,.03)}
+  .fchip.on{background:var(--green);color:#fff;box-shadow:0 1px 3px rgba(16,19,26,.12)}
+  .wh-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
 
-  /* ---------- bottom tab bar (dashboard) ---------- */
-  #view-dashboard .wrap-dash{padding-bottom:104px}
+  /* ---------- bottom tab bar (mock: 64px, blur, Material icons) ---------- */
+  #view-dashboard .wrap-dash{padding-top:80px;padding-bottom:104px}
   .tabpage{display:none}
   .tabpage.on{display:block}
-  .tabbar{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:720px;background:var(--tabbg);backdrop-filter:blur(14px);border-top:1px solid var(--border);display:flex;z-index:60;box-shadow:0 -1px 12px rgba(16,19,26,.05);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
-  .tabbtn{flex:1;background:none;border:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;color:var(--body);font:500 11px "Manrope",sans-serif;position:relative;border-radius:10px;min-height:48px;justify-content:center}
-  .tabbtn svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .tabbar{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:720px;background:var(--tabbg);backdrop-filter:blur(20px);display:flex;z-index:60;box-shadow:0 -1px 12px rgba(0,0,0,.04);padding:0 8px env(safe-area-inset-bottom)}
+  .tabbtn{flex:1;background:none;border:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;color:var(--body);font:500 11px/14px "Manrope",sans-serif;letter-spacing:.02em;min-height:64px;justify-content:center}
+  .tabbtn .material-symbols-outlined{font-size:22px}
   .tabbtn.on{color:var(--green)}
-  .tabbtn .tb-badge{position:absolute;top:0;left:calc(50% + 2px);background:#C0392B;color:#fff;font-size:9.5px;font-weight:700;min-width:16px;height:16px;border-radius:8px;display:flex;align-items:center;justify-content:center;padding:0 4px}
+  .tabbtn .tic{position:relative;display:flex}
+  .tabbtn .tb-badge{position:absolute;top:-4px;right:-8px;background:var(--danger);color:#fff;font-size:10px;font-weight:500;min-width:16px;height:16px;border-radius:999px;display:flex;align-items:center;justify-content:center;padding:0 4px;line-height:1}
   .meter{background:var(--field);border-radius:999px;height:10px;overflow:hidden;margin:8px 0}
   .meter i{display:block;height:100%;background:var(--green)}
 
   /* ---------- dark theme ---------- */
-  [data-theme="dark"]{color-scheme:dark;--bg:#14171F;--card:#1B1F2A;--ink:#E8EAF0;--body:#A6ACBB;--border:#2A2F3D;--shadow:0 8px 24px rgba(0,0,0,.35);--green-soft:#123128;--green-border:#1F4D3D;--danger-soft:#3A1D1B;--field:#12151D;--track:#3A4152;--headbg:rgba(20,23,31,.92);--tabbg:rgba(27,31,42,.94)}
-  [data-theme="dark"] header.site{background:rgba(20,23,31,.92)}
-  [data-theme="dark"] input[type="text"],[data-theme="dark"] input[type="email"],[data-theme="dark"] input[type="password"],[data-theme="dark"] input[type="number"],[data-theme="dark"] input[type="time"],[data-theme="dark"] textarea,[data-theme="dark"] select{background:#12151D}
-  [data-theme="dark"] input:focus,[data-theme="dark"] textarea:focus,[data-theme="dark"] select:focus{background:#12151D}
+  [data-theme="dark"]{color-scheme:dark;--bg:#14171F;--card:#1B1F2A;--ink:#E8EAF0;--body:#A6ACBB;--border:#2A2F3D;--shadow:0 8px 24px rgba(0,0,0,.35);--green-soft:rgba(21,175,127,.16);--green-border:#1F4D3D;--danger-soft:#3A1D1B;--field:#12151D;--field2:#232833;--track:#3A4152;--mint:#123128;--mint-ink:#8FD8BC;--headbg:rgba(20,23,31,.92);--tabbg:rgba(27,31,42,.94)}
+  [data-theme="dark"] header.site{background:rgba(20,23,31,.95)}
+  [data-theme="dark"] .dash-top{background:rgba(20,23,31,.88)}
+  [data-theme="dark"] input[type="text"],[data-theme="dark"] input[type="email"],[data-theme="dark"] input[type="password"],[data-theme="dark"] input[type="number"],[data-theme="dark"] input[type="time"],[data-theme="dark"] textarea,[data-theme="dark"] select{background-color:#12151D}
+  [data-theme="dark"] input:focus,[data-theme="dark"] textarea:focus,[data-theme="dark"] select:focus{background-color:#12151D}
+  [data-theme="dark"] .slot-select{background-color:var(--card)}
+  [data-theme="dark"] .searchpill input{background:transparent}
   [data-theme="dark"] .pill{background:#232833}
   [data-theme="dark"] .pstep .dot{background:#232833}
+  [data-theme="dark"] .pstep.done .dot{background:var(--green)}
   [data-theme="dark"] .note{color:#8FD8BC}
-  [data-theme="dark"] .bub.me{background:#17452F}
+  [data-theme="dark"] .bub.ag,[data-theme="dark"] .tbub.out{background:#17452F}
   [data-theme="dark"] #toast{background:#E8EAF0;color:#10131A}
   [data-theme="dark"] .btn.secondary{background:var(--card)}
   [data-theme="dark"] .btn.secondary:hover{background:#232833}
   [data-theme="dark"] .btn.danger{background:var(--card)}
-  [data-theme="dark"] .chatbox{background:#12151D}
+  [data-theme="dark"] .conv,[data-theme="dark"] .conv-detail{border-bottom-color:#232833}
   [data-theme="dark"] .ph{box-shadow:0 30px 60px rgba(0,0,0,.5)}
 </style>
 </head>
@@ -284,70 +398,70 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
 <!-- ======================= LANDING VIEW ======================= -->
 <div id="view-landing">
   <header class="site">
-    <div class="wrap nav">
-      <div class="brand">
-        <div class="logo"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5.1-1.3A10 10 0 1 0 12 2zm5.2 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.9-1.2-4.7-4.1-4.9-4.3-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.4 1.8 2.2 1.2 1.1 2.3 1.5 2.6 1.6.3.1.5.1.7-.1l1-1.2c.2-.3.4-.2.7-.1l2.1 1c.3.2.5.3.6.4 0 .1 0 .7-.2 1.2z"/></svg></div>
-        <div>
-          <div class="brand-name">Nomi WA Agent</div>
-          <div class="brand-sub">Your personal WhatsApp AI agent</div>
-        </div>
+    <div class="wrap-l nav">
+      <a class="brand" href="#">
+        <span class="logo"><span class="material-symbols-outlined">smart_toy</span></span>
+        <span class="brand-name">Nomi WA Agent</span>
+      </a>
+      <nav class="navlinks">
+        <a href="#features">Features</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <div class="nav-r">
+        <button class="navlogin" id="navLoginBtn" type="button">Login</button>
+        <button class="btn navstart" id="navStartBtn" type="button">Start free</button>
+        <button class="dash-ava" id="navAvatarBtn" type="button" aria-label="Your account"><span class="material-symbols-outlined">person</span></button>
       </div>
-      <div class="spacer"></div>
-      <a class="navlink" href="#how">How it works</a>
-      <a class="navlink" href="#features">Features</a>
-      <a class="navlink" href="#pricing">Pricing</a>
-      <a class="navlink" href="#faq">FAQ</a>
-      <button class="btn small secondary" id="navLoginBtn">Login</button>
-      <button class="btn small" id="navStartBtn">Start free</button>
     </div>
   </header>
 
-  <div class="wrap">
+  <div class="wrap-l">
     <div class="hero">
       <div>
-        <span class="kicker">Personal WhatsApp AI agent</span>
-        <h1>Your WhatsApp, answered — <span class="hl">even when you can't reply</span></h1>
-        <p>Nomi WA Agent is your personal AI representative on WhatsApp. If you don't reply within 2 minutes, it politely introduces itself and answers on your behalf — so no message is ever left hanging.</p>
+        <span class="kicker"><span class="kdot"></span>AI WhatsApp Assistant</span>
+        <h1>Your WhatsApp, answered by your AI agent</h1>
+        <p>Nomi replies to your customers on WhatsApp when you are busy — in your words, your timings, your language.</p>
         <div class="ctas">
-          <button class="btn" id="heroStartBtn">Start free</button>
-          <button class="btn secondary" id="heroLoginBtn">Login</button>
+          <button class="btn big" id="heroStartBtn" type="button">Start free</button>
+          <a class="btn secondary big" href="#how">See how it works</a>
         </div>
-        <p class="fineprint">Free plan · No card required · Set up in minutes, right from your browser</p>
       </div>
       <div class="ph" aria-hidden="true">
         <div class="ph-screen">
           <div class="ph-top">
-            <div class="logo"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5.1-1.3A10 10 0 1 0 12 2zm5.2 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.9-1.2-4.7-4.1-4.9-4.3-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.4 1.8 2.2 1.2 1.1 2.3 1.5 2.6 1.6.3.1.5.1.7-.1l1-1.2c.2-.3.4-.2.7-.1l2.1 1c.3.2.5.3.6.4 0 .1 0 .7-.2 1.2z"/></svg></div>
+            <div class="logo"><span class="material-symbols-outlined">smart_toy</span></div>
             <b>Nomi WA Agent</b>
-            <div class="spacer"></div>
-            <svg viewBox="0 0 24 24"><path d="M12 22c1.3 0 2.4-1 2.4-2.4H9.6C9.6 21 10.7 22 12 22zm7-5.3v-.9c0-3.9-1.6-5.7-3.4-7.1V7.6c0-1.9-1.5-3.5-3.6-3.5S8.4 5.7 8.4 7.6v1.1C6.6 10.1 5 11.9 5 15.8v.9L3.4 18.4c-.2.3 0 .7.4.7h16.4c.4 0 .6-.4.4-.7L19 16.7z"/></svg>
+            <span class="material-symbols-outlined bell-ic">notifications</span>
           </div>
-          <div class="ph-card">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-              <span class="ph-lab">Connected number</span>
-              <span class="ph-live"><i></i>LIVE</span>
+          <div class="ph-body">
+            <div class="ph-card">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                <span class="ph-lab">Connected Number</span>
+                <span class="ph-live"><i></i>LIVE</span>
+              </div>
+              <div class="ph-num">+92 300 1234567</div>
+              <div class="ph-ok"><span class="material-symbols-outlined ms-fill">check_circle</span><span>Session healthy</span></div>
             </div>
-            <div class="ph-num">+92 300 1234567</div>
-            <div class="ph-ok"><svg viewBox="0 0 24 24"><polyline points="4 12.5 9.5 18 20 6.5"/></svg><span>Session healthy</span></div>
-          </div>
-          <div class="ph-stats">
-            <div class="ph-tile"><span>Messages today</span><b>48</b></div>
-            <div class="ph-tile"><span>AI replies</span><b>41</b></div>
-            <div class="ph-tile"><span>Avg reply time</span><b>2 min</b></div>
-          </div>
-          <div class="ph-card">
-            <div style="display:flex;align-items:center;justify-content:space-between">
-              <span style="font-size:12px;font-weight:700;color:var(--ink)">Last 7 days</span>
-              <span style="font-size:11px;font-weight:700;color:var(--cta)">+18%</span>
+            <div class="ph-stats">
+              <div class="ph-tile"><span>Messages today</span><b>48</b></div>
+              <div class="ph-tile"><span>AI replies</span><b>41</b></div>
+              <div class="ph-tile"><span>Avg reply time</span><b>2 min</b></div>
             </div>
-            <div class="ph-chart">
-              <div class="ph-bar" style="height:45%"></div>
-              <div class="ph-bar" style="height:62%"></div>
-              <div class="ph-bar" style="height:52%"></div>
-              <div class="ph-bar" style="height:74%"></div>
-              <div class="ph-bar" style="height:92%"></div>
-              <div class="ph-bar" style="height:64%"></div>
-              <div class="ph-bar" style="height:84%"></div>
+            <div class="ph-card">
+              <div style="display:flex;align-items:center;justify-content:space-between">
+                <span style="font-size:12px;font-weight:600;color:var(--ink)">Last 7 days</span>
+                <span style="font-size:11px;font-weight:500;color:var(--cta)">+18%</span>
+              </div>
+              <div class="ph-bars">
+                <div class="ph-col"><div class="ph-bar" style="height:40px;opacity:.3"></div><span>M</span></div>
+                <div class="ph-col"><div class="ph-bar" style="height:56px;opacity:.5"></div><span>T</span></div>
+                <div class="ph-col"><div class="ph-bar" style="height:48px;opacity:.4"></div><span>W</span></div>
+                <div class="ph-col"><div class="ph-bar" style="height:64px;opacity:.7"></div><span>T</span></div>
+                <div class="ph-col"><div class="ph-bar" style="height:80px"></div><span>F</span></div>
+                <div class="ph-col"><div class="ph-bar" style="height:56px;opacity:.6"></div><span>S</span></div>
+                <div class="ph-col"><div class="ph-bar" style="height:72px;background:var(--cta)"></div><span>S</span></div>
+              </div>
             </div>
           </div>
         </div>
@@ -356,146 +470,138 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
   </div>
 
   <section class="block band" id="how">
-    <div class="wrap">
-      <div class="eyebrow">Simple setup</div>
-      <h2>How it works</h2>
-      <p class="lead">No installs, no complicated setup. Three simple steps and your agent is live.</p>
+    <div class="wrap-l">
+      <div class="sec-head">
+        <span class="eyebrow">Simple Setup</span>
+        <h2>How it works</h2>
+      </div>
       <div class="grid c3">
-        <div class="card">
+        <div class="card step-card">
           <div class="step-num">1</div>
-          <h3>Fill the form</h3>
-          <p>Create your free account and tell your agent your WhatsApp number, who it may answer, and how it should speak for you.</p>
+          <h3>1. Link your WhatsApp</h3>
+          <p>Scan a quick QR code to connect your existing WhatsApp or WhatsApp Business number in under 60 seconds.</p>
         </div>
-        <div class="card">
+        <div class="card step-card">
           <div class="step-num">2</div>
-          <h3>Link WhatsApp with a code</h3>
-          <p>We show you a pairing code. Enter it in WhatsApp under Linked Devices — your number is connected in seconds.</p>
+          <h3>2. Set your instructions</h3>
+          <p>Tell Nomi your business hours, pricing, tone of voice, and which contacts should always get a human reply.</p>
         </div>
-        <div class="card">
+        <div class="card step-card">
           <div class="step-num">3</div>
-          <h3>Agent replies on your behalf</h3>
-          <p>When you're busy, your agent waits 2 minutes, then introduces itself as your AI assistant and handles the conversation for you.</p>
+          <h3>3. Your agent replies for you</h3>
+          <p>Nomi handles incoming messages automatically when you are away, keeping customers happy around the clock.</p>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="block" id="features">
-    <div class="wrap">
-      <div class="eyebrow">Built for you</div>
-      <h2>Built to represent you — and only you</h2>
-      <p class="lead">This is not a general chatbot. It is your personal agent, with strict rules about what it may and may not do.</p>
-      <div class="grid c3">
+    <section class="block" id="features">
+    <div class="wrap-l">
+      <div class="sec-head">
+        <span class="eyebrow">Built for Busy Teams</span>
+        <h2>Everything you need to stay responsive</h2>
+      </div>
+      <div class="grid c4">
         <div class="card feat">
-          <div class="tick"><svg viewBox="0 0 24 24"><polyline points="4 12.5 9.5 18 20 6.5"/></svg></div>
-          <div>
-            <h3>The 2-minute rule</h3>
-            <p>Your agent never jumps in. It waits 2 minutes (you choose the delay) — if you reply yourself, it stays silent. Only when you can't does it step in.</p>
-          </div>
+          <div class="tick"><span class="material-symbols-outlined">bolt</span></div>
+          <h3>Replies in 2 minutes</h3>
+          <p>Fast, natural responses so your customers never feel ignored while you are in meetings.</p>
         </div>
         <div class="card feat">
-          <div class="tick"><svg viewBox="0 0 24 24"><polyline points="4 12.5 9.5 18 20 6.5"/></svg></div>
-          <div>
-            <h3>Understands pictures &amp; voice notes</h3>
-            <p>Senders can talk the way they always do. Your agent can see images and listen to voice notes, understand what the person wants from you, and respond accordingly.</p>
-          </div>
+          <div class="tick"><span class="material-symbols-outlined">tune</span></div>
+          <h3>Your rules, your numbers</h3>
+          <p>Control active hours, excluded contacts, and exact fallback rules for sensitive queries.</p>
         </div>
         <div class="card feat">
-          <div class="tick"><svg viewBox="0 0 24 24"><polyline points="4 12.5 9.5 18 20 6.5"/></svg></div>
-          <div>
-            <h3>Allowlist — you decide who</h3>
-            <p>Your agent only ever replies to numbers on your allowlist. Everyone else is ignored completely. You can change the list any time from your dashboard.</p>
-          </div>
+          <div class="tick"><span class="material-symbols-outlined">graphic_eq</span></div>
+          <h3>Voice notes &amp; photos understood</h3>
+          <p>Nomi transcribes voice messages and reads product photos or screenshots sent by clients.</p>
         </div>
         <div class="card feat">
-          <div class="tick"><svg viewBox="0 0 24 24"><polyline points="4 12.5 9.5 18 20 6.5"/></svg></div>
-          <div>
-            <h3>Only represents you — no general AI help</h3>
-            <p>Your agent speaks only on your behalf: greeting people, explaining you're busy, and taking their message. It does not do homework, general questions, or chatbot tricks for anyone.</p>
-          </div>
-        </div>
-        <div class="card feat">
-          <div class="tick"><svg viewBox="0 0 24 24"><polyline points="4 12.5 9.5 18 20 6.5"/></svg></div>
-          <div>
-            <h3>Live dashboard controls</h3>
-            <p>Pause or resume your agent with one tap, change the reply delay, update instructions, watch live activity and logs — everything from one simple dashboard.</p>
-          </div>
-        </div>
-        <div class="card feat">
-          <div class="tick"><svg viewBox="0 0 24 24"><polyline points="4 12.5 9.5 18 20 6.5"/></svg></div>
-          <div>
-            <h3>Honest by design</h3>
-            <p>Your agent always introduces itself as your AI assistant on its first reply. Nobody is ever tricked into thinking they're talking to you.</p>
-          </div>
+          <div class="tick"><span class="material-symbols-outlined">bar_chart</span></div>
+          <h3>Reports in your dashboard</h3>
+          <p>Track daily message volume, AI resolution rates, and response times in one clean view.</p>
         </div>
       </div>
     </div>
   </section>
 
-  <section class="block" id="pricing" style="padding-top:0">
-    <div class="wrap">
-      <div class="eyebrow">Simple pricing</div>
-      <h2>Simple pricing</h2>
-      <p class="lead">Start free. Upgrade only if you need more.</p>
-      <div class="card price-card">
-        <div class="price-top"><h3>Free</h3><span class="tag-pill">Starter</span></div>
-        <div class="price">$0</div>
-        <p class="muted">Free to start — no card required</p>
-        <ul>
-          <li><svg viewBox="0 0 24 24"><polyline points="4 12.5 9.5 18 20 6.5"/></svg><span>1 personal WhatsApp agent on 1 number</span></li>
-          <li><svg viewBox="0 0 24 24"><polyline points="4 12.5 9.5 18 20 6.5"/></svg><span>2-minute rule with your own custom delay</span></li>
-          <li><svg viewBox="0 0 24 24"><polyline points="4 12.5 9.5 18 20 6.5"/></svg><span>Understands text, pictures &amp; voice notes</span></li>
-          <li><svg viewBox="0 0 24 24"><polyline points="4 12.5 9.5 18 20 6.5"/></svg><span>Allowlist control &amp; live dashboard</span></li>
-        </ul>
-        <button class="btn block" id="pricingStartBtn">Start free</button>
+    <section class="block" id="pricing">
+    <div class="wrap-l" style="max-width:1024px">
+      <div class="sec-head center">
+        <span class="eyebrow">Simple Pricing</span>
+        <h2>Start free, upgrade when you grow</h2>
+      </div>
+      <div class="price-grid">
+        <div class="card price-card">
+          <div>
+            <div class="price-top"><h3>Free</h3><span class="tag-pill">Starter</span></div>
+            <div class="price">$0 <span class="per">/ month</span></div>
+            <p class="pdesc">Perfect for solo professionals testing AI replies on their personal or business WhatsApp.</p>
+            <ul>
+              <li><span class="material-symbols-outlined">check_circle</span><span>Up to 500 messages / month</span></li>
+              <li><span class="material-symbols-outlined">check_circle</span><span>1 WhatsApp number</span></li>
+              <li><span class="material-symbols-outlined">check_circle</span><span>Custom schedule &amp; instructions</span></li>
+            </ul>
+          </div>
+          <button class="btn ghost-green block" id="pricingStartBtn" type="button" style="padding-top:14px;padding-bottom:14px">Start free</button>
+        </div>
+        <div class="card price-card pro">
+          <div>
+            <div class="price-top"><h3>Pro</h3><span class="tag-pill mint">Coming soon</span></div>
+            <p class="pdesc">For growing businesses and teams that rely on WhatsApp for daily client communication.</p>
+            <ul>
+              <li><span class="material-symbols-outlined">check_circle</span><span>Unlimited AI replies</span></li>
+              <li><span class="material-symbols-outlined">check_circle</span><span>Voice notes &amp; image understanding</span></li>
+              <li><span class="material-symbols-outlined">check_circle</span><span>Full analytics &amp; priority support</span></li>
+            </ul>
+          </div>
+          <div class="price-soon">Pro is coming soon</div>
+        </div>
       </div>
     </div>
   </section>
 
-  <section class="block band" id="faq">
-    <div class="wrap" style="max-width:820px">
-      <div style="text-align:center">
-        <div class="eyebrow">FAQ</div>
+    <section class="block band" id="faq">
+    <div class="wrap-l" style="max-width:768px">
+      <div class="sec-head center">
+        <span class="eyebrow">FAQ</span>
         <h2>Frequently asked questions</h2>
       </div>
-      <div style="margin-top:28px">
+      <div>
         <div class="faq-item open">
-          <button class="faq-q" type="button" aria-expanded="true"><span>How does Nomi connect to my WhatsApp?</span><svg class="chev" viewBox="0 0 24 24"><polyline points="5 9.5 12 16.5 19 9.5"/></svg></button>
-          <div class="faq-a">You link your number from the dashboard with a pairing code or a QR scan — on your phone, go to WhatsApp → Settings → Linked Devices and link a device. Your phone stays the primary device and you keep using WhatsApp exactly as usual.</div>
+          <button class="faq-q" type="button" aria-expanded="true"><span>How does Nomi connect to my WhatsApp?</span><span class="material-symbols-outlined chev">expand_more</span></button>
+          <div class="faq-a">Nomi connects securely via WhatsApp Web QR code linking. You keep using your existing WhatsApp or WhatsApp Business app on your phone as usual, while Nomi monitors and replies according to your rules.</div>
         </div>
         <div class="faq-item">
-          <button class="faq-q" type="button" aria-expanded="false"><span>Can I pause the agent or take over a chat myself?</span><svg class="chev" viewBox="0 0 24 24"><polyline points="5 9.5 12 16.5 19 9.5"/></svg></button>
-          <div class="faq-a hidden">Yes. If you reply yourself within the delay window, the agent stays silent for that conversation. You can also pause or resume the whole agent at any time from your dashboard.</div>
+          <button class="faq-q" type="button" aria-expanded="false"><span>Can I pause Nomi or take over a chat anytime?</span><span class="material-symbols-outlined chev">expand_more</span></button>
+          <div class="faq-a hidden">Yes. The moment you send a manual reply in any chat, Nomi automatically pauses for that conversation so you can take over seamlessly. You can also toggle the agent on or off globally with one tap.</div>
         </div>
         <div class="faq-item">
-          <button class="faq-q" type="button" aria-expanded="false"><span>Who does the agent reply to?</span><svg class="chev" viewBox="0 0 24 24"><polyline points="5 9.5 12 16.5 19 9.5"/></svg></button>
-          <div class="faq-a hidden">Only the numbers on your allowlist — or everyone, if you switch to "All numbers" mode. Blocked numbers are never answered, and calls are rejected if you turn that on.</div>
+          <button class="faq-q" type="button" aria-expanded="false"><span>Does Nomi understand languages other than English?</span><span class="material-symbols-outlined chev">expand_more</span></button>
+          <div class="faq-a hidden">Yes. Nomi automatically detects your customer's language — including English, Urdu, Arabic, Spanish, and dozens more — and replies naturally in the same language and tone.</div>
         </div>
         <div class="faq-item">
-          <button class="faq-q" type="button" aria-expanded="false"><span>Does it understand voice notes and pictures?</span><svg class="chev" viewBox="0 0 24 24"><polyline points="5 9.5 12 16.5 19 9.5"/></svg></button>
-          <div class="faq-a hidden">Yes. Your agent can listen to voice notes and see images, understand what the sender wants from you, and reply on your behalf in the language you choose.</div>
+          <button class="faq-q" type="button" aria-expanded="false"><span>Is my customer data safe and private?</span><span class="material-symbols-outlined chev">expand_more</span></button>
+          <div class="faq-a hidden">Your data stays yours. Messages travel over encrypted connections, your agent only ever talks to the numbers you allow, and your conversations are never sold or shared.</div>
         </div>
       </div>
     </div>
   </section>
 
   <footer class="site">
-    <div class="wrap row">
+    <div class="wrap-l frow">
       <div class="brand">
-        <div class="logo"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5.1-1.3A10 10 0 1 0 12 2zm5.2 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.9-1.2-4.7-4.1-4.9-4.3-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.4 1.8 2.2 1.2 1.1 2.3 1.5 2.6 1.6.3.1.5.1.7-.1l1-1.2c.2-.3.4-.2.7-.1l2.1 1c.3.2.5.3.6.4 0 .1 0 .7-.2 1.2z"/></svg></div>
-        <div>
-          <div class="brand-name">Nomi WA Agent</div>
-          <div class="brand-sub">Your personal WhatsApp AI agent</div>
-        </div>
+        <span class="logo"><span class="material-symbols-outlined">smart_toy</span></span>
+        <span class="brand-name">Nomi WA Agent</span>
       </div>
-      <div class="spacer"></div>
       <nav>
-        <a class="flink" href="#how">How it works</a>
-        <a class="flink" href="#features">Features</a>
-        <a class="flink" href="#pricing">Pricing</a>
-        <a class="flink" href="#faq">FAQ</a>
+        <a href="#features">Features</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#faq">FAQ</a>
+        <a href="#" id="footLoginBtn">Login</a>
       </nav>
-      <p>Nomi WA Agent is an independent product and is not affiliated with WhatsApp or Meta.</p>
+      <p>© 2025 Nomi WA Agent. All rights reserved.</p>
     </div>
   </footer>
 </div>
@@ -566,30 +672,22 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
 
 <!-- ======================= DASHBOARD VIEW ======================= -->
 <div id="view-dashboard" class="hidden">
+  <div class="dash-top">
+    <div class="dash-top-in">
+      <span class="dash-title">Nomi WA Agent</span>
+      <div class="dash-top-r">
+        <button class="hbtn hidden" id="bellBtn" type="button" aria-label="Unread messages" title="Unread messages">
+          <span class="material-symbols-outlined">notifications</span>
+          <span class="n hidden" id="bellBadge">0</span>
+        </button>
+        <button class="dash-ava" id="dashAvatarBtn" type="button" aria-label="Account and settings"><span class="material-symbols-outlined">person</span></button>
+      </div>
+    </div>
+  </div>
   <div class="wrap-dash">
-    <div class="dash-head">
-      <div class="brand">
-        <div class="logo"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5.1-1.3A10 10 0 1 0 12 2zm5.2 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.9-1.2-4.7-4.1-4.9-4.3-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.4 1.8 2.2 1.2 1.1 2.3 1.5 2.6 1.6.3.1.5.1.7-.1l1-1.2c.2-.3.4-.2.7-.1l2.1 1c.3.2.5.3.6.4 0 .1 0 .7-.2 1.2z"/></svg></div>
-        <div>
-          <h2 style="line-height:1.15">My Agent</h2>
-          <div class="brand-sub" id="dashUserLine">—</div>
-        </div>
-      </div>
-      <div class="spacer"></div>
-      <div class="bell hidden" id="bellBtn" title="Unread messages">
-        <svg viewBox="0 0 24 24"><path d="M12 22c1.3 0 2.4-1 2.4-2.4H9.6C9.6 21 10.7 22 12 22zm7-5.3v-.9c0-3.9-1.6-5.7-3.4-7.1V7.6c0-1.9-1.5-3.5-3.6-3.5S8.4 5.7 8.4 7.6v1.1C6.6 10.1 5 11.9 5 15.8v.9L3.4 18.4c-.2.3 0 .7.4.7h16.4c.4 0 .6-.4.4-.7L19 16.7z"/></svg>
-        <span class="n hidden" id="bellBadge">0</span>
-      </div>
-      <div class="ava" id="dashAvatar">?</div>
-      <button class="btn small secondary" id="logoutBtn">Logout</button>
-      <div style="flex-basis:100%;display:flex;gap:8px;align-items:center;margin-top:2px;flex-wrap:wrap">
-        <span id="slotWrap" style="display:flex;gap:8px;align-items:center">
-          <span class="muted" style="font-weight:700">WhatsApp number:</span>
-          <select id="slotSelect" class="slot-select" aria-label="Active WhatsApp number"></select>
-        </span>
-        <div class="spacer"></div>
-        <button class="btn small secondary" id="themeBtn" type="button">Dark mode</button>
-      </div>
+    <div id="slotBar" class="hidden">
+      <span class="sb-lab">WhatsApp number</span>
+      <span id="slotWrap"><select id="slotSelect" class="slot-select" aria-label="Active WhatsApp number"></select></span>
     </div>
 
     <div id="announceBar"></div>
@@ -649,16 +747,23 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
     <!-- Control panel (agent exists) -->
     <div id="controlWrap" class="hidden">
       <div class="card dash">
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-          <h3 style="margin:0">Agent status</h3>
-          <div class="spacer"></div>
-          <span id="statusPill" class="pill off">—</span>
+        <h3 class="sr-only">Agent status</h3>
+        <div class="st-top">
+          <div style="min-width:0">
+            <div class="st-row">
+              <span id="statusPill" class="livepill off"><i class="pdot"></i><span class="ptx">—</span></span>
+              <span class="sessok off" id="sessOk"><span class="material-symbols-outlined ms-fill">check_circle</span><span class="stx">Session</span></span>
+            </div>
+            <div class="st-num" id="statusNumber">—</div>
+          </div>
+          <div class="st-bot"><span class="material-symbols-outlined ms-fill">smart_toy</span></div>
         </div>
         <div class="progress" id="progressBar">
-          <div class="pstep" data-step="1"><div class="dot">1</div><div class="lbl">Setup done</div></div>
-          <div class="pstep" data-step="2"><div class="dot">2</div><div class="lbl">Server started</div></div>
+          <div class="pline"><i id="plineFill"></i></div>
+          <div class="pstep" data-step="1"><div class="dot">1</div><div class="lbl">Setup</div></div>
+          <div class="pstep" data-step="2"><div class="dot">2</div><div class="lbl">Server</div></div>
           <div class="pstep" data-step="3"><div class="dot">3</div><div class="lbl">WhatsApp linked</div></div>
-          <div class="pstep" data-step="4"><div class="dot">4</div><div class="lbl">Live</div></div>
+          <div class="pstep last" data-step="4"><div class="dot">4</div><div class="lbl">Live</div></div>
         </div>
         <p class="muted" id="statusLine">—</p>
         <p class="muted" id="sessionLine" style="margin-top:4px"></p>
@@ -681,42 +786,57 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
 
       </div>
 
-      <div class="card dash" id="glanceCard">
-                <h3>Today at a glance</h3>
-        <div class="stats">
-          <div class="stat"><div class="s-top"><span>Messages</span><svg viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5z"/></svg></div><b id="stMsgs">0</b></div>
-          <div class="stat"><div class="s-top"><span>Replies</span><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.6 5.6 1.4-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M18.7 15.2l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg></div><b id="stReplies">0</b></div>
-          <div class="stat red"><div class="s-top"><span>Calls rejected</span><svg viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.13.96.36 1.9.7 2.8a2 2 0 0 1-.45 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.45c.9.34 1.84.57 2.8.7A2 2 0 0 1 22 16.9z"/><line x1="22" y1="2" x2="16" y2="8"/></svg></div><b id="stCalls">0</b></div>
-          <div class="stat"><div class="s-top"><span>Replies today</span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg></div><b id="stToday">0</b></div>
+            <div class="card dash" id="glanceCard">
+        <div class="card-head">
+          <h3>Today at a glance</h3>
+          <span class="t-label-sm" style="color:var(--body)">Updated just now</span>
         </div>
-        <p class="muted" id="glanceText">—</p>
-        <div class="bars" id="glanceBars"></div>
-        <p class="hint" id="glanceBusiest"></p>
+        <div class="stats">
+          <div class="stat"><div class="s-top"><span>Messages today</span><span class="material-symbols-outlined">chat_bubble</span></div><b id="stMsgs">0</b></div>
+          <div class="stat"><div class="s-top"><span>AI replies</span><span class="material-symbols-outlined">auto_awesome</span></div><b id="stReplies">0</b></div>
+          <div class="stat red"><div class="s-top"><span>Calls blocked</span><span class="material-symbols-outlined">phone_disabled</span></div><b id="stCalls">0</b></div>
+          <div class="stat"><div class="s-top"><span>Needs reply</span><span class="material-symbols-outlined">schedule</span></div><b id="stToday">0</b></div>
+        </div>
         <div id="remindersDue"></div>
       </div>
 
-      <div class="card dash" id="reportCard">
-        <h3>Report</h3>
-        <div class="btn-row" style="margin:0 0 10px">
-          <button class="btn small" id="repTodayBtn" type="button">Today</button>
-          <button class="btn small secondary" id="repWeekBtn" type="button">Last 7 days</button>
+      <div class="card dash" id="chartCard">
+        <div class="card-head">
+          <h3>Last 7 days</h3>
+          <span class="chart-pill" id="chartPill">Today: 0 msgs</span>
         </div>
-        <div id="reportBody"><p class="muted">Loading…</p></div>
+        <div class="bars" id="glanceBars"></div>
+      </div>
+
+<div class="card dash" id="reportCard">
+        <div class="rep-row">
+          <div class="rep-l">
+            <h3>Report</h3>
+            <p id="reportSummary">Loading…</p>
+          </div>
+          <button class="btn" id="reportToggle" type="button">View report</button>
+        </div>
+        <div id="reportDetail" class="hidden">
+          <div class="btn-row" style="margin:14px 0 2px">
+            <button class="btn small" id="repTodayBtn" type="button">Today</button>
+            <button class="btn small secondary" id="repWeekBtn" type="button">Last 7 days</button>
+          </div>
+          <div id="reportBody"><p class="muted">Loading…</p></div>
+        </div>
       </div>
 
       <div class="card dash" id="inboxCard">
-        <h3>Messages for you</h3>
-        <p class="muted">People your agent talked to — tap one to read the conversation, or reply yourself on WhatsApp.</p>
-        <div class="inline-row">
-          <input type="text" id="convSearch" class="grow" placeholder="Search conversations and messages…">
-          <button class="btn small secondary" id="convSearchBtn" type="button">Search</button>
-          <button class="btn small secondary hidden" id="convSearchClear" type="button">Clear</button>
+        <h3 class="sr-only">Messages for you</h3>
+        <div class="searchpill">
+          <span class="material-symbols-outlined">search</span>
+          <input type="text" id="convSearch" placeholder="Search conversations">
         </div>
-        <div id="convFilters" style="margin-top:10px">
+        <div id="convFilters">
           <span class="fchip on" data-filter="all">All</span><span class="fchip" data-filter="unread">Unread</span><span class="fchip" data-filter="important">Important</span><span class="fchip" data-filter="voice">Voice</span><span class="fchip" data-filter="photo">Photos</span><span class="fchip" data-filter="waiting">Waiting</span>
         </div>
-        <div id="convList"><p class="muted" style="margin-top:8px">No conversations yet.</p></div>
-        <button class="btn secondary small hidden" id="convToggle" style="margin-top:10px;width:100%">View all conversations</button>
+        <div class="conv-card">
+          <div id="convList"><p class="muted empty">No conversations yet.</p></div>
+        </div>
       </div>
 
       <div class="card dash">
@@ -726,58 +846,62 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
 
       <div class="card dash">
         <h3>Who can the agent reply to?</h3>
-        <label for="numMode">Numbers mode</label>
-        <select id="numMode">
+        <select id="numMode" aria-label="Numbers mode">
           <option value="specific">Specific numbers only</option>
           <option value="all">All numbers</option>
         </select>
-        <p class="hint">Choose <b>All numbers</b> to let the agent reply to everyone, or <b>Specific numbers only</b> and add numbers one by one below.</p>
-        <div id="numSpecific">
-          <label>Allowed numbers</label>
+        <div id="numSpecific" style="margin-top:16px">
           <div id="allowChips"></div>
-          <div class="inline-row">
-            <input type="text" id="numAdd" class="grow" inputmode="numeric" placeholder="Add a number — e.g. 0321 1234567">
-            <button class="btn small" id="numAddBtn" type="button">Add</button>
+          <div class="inline-row" style="margin-top:10px">
+            <input type="text" id="numAdd" class="grow" inputmode="numeric" placeholder="Add a number">
+            <button class="btn tall" id="numAddBtn" type="button">Add</button>
           </div>
-          <p class="hint">Numbers are cleaned automatically (0321…, +92 321…, 321… all work).</p>
         </div>
         <div id="numAllNote" class="note hidden">Your agent will reply to <b>everyone</b> who messages you (except blocked numbers). Switch back to "Specific numbers only" any time to limit it to your list.</div>
       </div>
 
       <div class="card dash">
-        <h3>Test your agent</h3>
-        <p class="muted">Try a message here — see what your agent would reply on WhatsApp, without using WhatsApp.</p>
-        <div class="chatbox" id="testChat" style="margin-top:10px"><p class="muted">No test messages yet.</p></div>
-        <div class="inline-row">
-          <input type="text" id="testInput" class="grow" placeholder="Type a test message…">
-          <button class="btn small" id="testSendBtn" type="button">Send</button>
+        <div class="card-head">
+          <h3>Test your agent</h3>
+          <span class="t-label-sm" style="color:var(--body)">Sandbox</span>
+        </div>
+        <div class="chatbox" id="testChat" style="margin-top:16px"><p class="muted">No test messages yet.</p></div>
+        <div class="inline-row" style="margin-top:16px">
+          <input type="text" id="testInput" class="grow" placeholder="Type a test message...">
+          <button class="btn sendbtn" id="testSendBtn" type="button" aria-label="Send test message"><span class="material-symbols-outlined">send</span></button>
         </div>
       </div>
 
       <div class="card dash">
-        <h3>Working hours</h3>
-        <div class="switch-row" style="border-top:0;padding-top:0">
-          <span>Only reply during set hours<span class="hint" style="display:block">Outside these hours the agent stays silent</span></span>
-          <label class="switch"><input type="checkbox" id="whEnabled"><span class="track"></span></label>
+        <div class="card-head">
+          <h3>Working hours</h3>
+          <label class="switch"><input type="checkbox" id="whEnabled" aria-label="Only reply during working hours"><span class="track"></span></label>
         </div>
-        <div style="display:flex;gap:8px">
-          <div style="flex:1">
+        <div class="wh-grid">
+          <div>
             <label for="whFrom">From</label>
             <input type="time" id="whFrom" value="22:00">
           </div>
-          <div style="flex:1">
+          <div>
             <label for="whTo">To</label>
             <input type="time" id="whTo" value="08:00">
           </div>
         </div>
-        <p class="hint">Example: 10 PM – 8 AM, while you sleep.</p>
-        <label for="replyLang">Reply language</label>
-        <select id="replyLang">
+        <p class="hint" style="margin-top:10px">When on, the agent only replies between these hours — and stays silent outside them.</p>
+      </div>
+
+      <div class="card dash">
+        <h3>Reply language</h3>
+        <select id="replyLang" aria-label="Reply language">
           <option value="english">English</option>
           <option value="urdu">Urdu</option>
           <option value="roman">Roman Urdu</option>
-          <option value="same">Same as sender</option>
+          <option value="same">Same as customer</option>
         </select>
+      </div>
+
+      <div class="card dash">
+        <h3>Instructions</h3>
         <label>Instruction profile</label>
         <div class="profs">
           <div class="prof" data-profile="office">Office</div>
@@ -800,7 +924,7 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
         <textarea id="profText" placeholder="Instructions the agent follows while this profile is active…"></textarea>
         <p class="hint">Switch the agent's instructions in one tap — each profile keeps its own text.</p>
         <div style="height:10px"></div>
-        <button class="btn block" id="saveWhBtn" type="button">Save working hours &amp; profile</button>
+        <button class="btn block" id="saveWhBtn" type="button">Save instructions</button>
       </div>
 
       <div class="card dash">
@@ -848,6 +972,21 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
         <h3>Contacts</h3>
         <p class="muted">Everyone your agent has talked to.</p>
         <div id="contactsList"><p class="muted" style="margin-top:6px">No contacts yet.</p></div>
+      </div>
+
+      <div class="card dash">
+        <h3>Account</h3>
+        <div class="acct-row">
+          <div class="ava" id="dashAvatar">?</div>
+          <div class="g">
+            <b id="dashUserName">—</b>
+            <span class="muted" id="dashUserLine">—</span>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button class="btn small secondary" id="themeBtn" type="button">Dark mode</button>
+          <button class="btn small secondary" id="logoutBtn" type="button">Logout</button>
+        </div>
       </div>
 
       <div class="card dash">
@@ -954,7 +1093,6 @@ let faqSig = '';
 let settingsDirty = false;
 /* v2 state */
 let conversations = [];
-let showAllConvs = false;
 let expandedJid = null;
 let convDetail = {};           // jid -> messages[]
 let testHistory = [];          // {dir:'me'|'ag', text}
@@ -1136,6 +1274,19 @@ function progressLevel(a) {
   return 2; // any other live status = server is up
 }
 
+function statusLabel(st) {
+  const map = { connected: 'Connected', awaiting_pairing: 'Awaiting pairing', starting: 'Starting', error: 'Error', stopped: 'Stopped' };
+  if (map[st]) return map[st];
+  const r = String(st || '—').replace(/_/g, ' ');
+  return r.charAt(0).toUpperCase() + r.slice(1);
+}
+function fmtPhone(raw) {
+  const d = String(raw || '').replace(/\D/g, '');
+  if (!d) return '';
+  if (d.startsWith('92') && d.length === 12) return '+92 ' + d.slice(2, 5) + ' ' + d.slice(5);
+  return '+' + d;
+}
+
 function renderAgent(a) {
   agent = a;
   slotInfo[currentSlot] = a || null;
@@ -1155,35 +1306,58 @@ function renderAgent(a) {
   $('bellBadge').classList.toggle('hidden', unread <= 0);
   $('bellBadge').textContent = unread > 99 ? '99+' : unread;
 
-  /* status pill — LIVE when connected */
+  /* status pill — LIVE when connected (mock component) */
+  const live = a.status === 'connected' && !a.paused;
+  const pillTx = a.status === 'connected' ? (a.paused ? 'Paused' : 'LIVE') : statusLabel(a.status);
   const pill = $('statusPill');
-  pill.textContent = a.status === 'connected' ? (a.paused ? 'Live · paused' : 'LIVE') : (a.status + (a.paused ? ' · paused' : ''));
-  pill.className = 'pill ' + (a.status === 'connected' && !a.paused ? 'on' : 'off');
+  pill.className = 'livepill' + (live ? '' : ' off');
+  pill.querySelector('.ptx').textContent = pillTx;
+  /* tab-title pills (created by the tab builder) mirror the same state */
+  const atp = $('agentTabPill');
+  if (atp) { atp.className = 'livepill' + (live ? '' : ' off'); atp.querySelector('.ptx').textContent = pillTx; }
+  const iap = $('inboxAiPill');
+  if (iap) {
+    iap.className = 'ai-pill' + (live ? '' : ' off');
+    iap.querySelector('.ptx').textContent = live ? 'AI Agent Active' : (a.paused ? 'Agent paused' : 'AI Agent Inactive');
+  }
+
+  /* session health, inline next to the pill (mock) */
+  const sess = a.session || {};
+  const healthy = !!sess.connected;
+  const sessOk = $('sessOk');
+  sessOk.className = 'sessok' + (healthy ? '' : ' off');
+  sessOk.querySelector('.material-symbols-outlined').textContent = healthy ? 'check_circle' : 'schedule';
+  sessOk.querySelector('.stx').textContent = healthy ? 'Session healthy' : 'Session: ' + statusLabel(a.status);
+
+  /* the linked number as the card headline (mock) */
+  $('statusNumber').textContent = fmtPhone(a.number || s.pairingNumber) || '—';
 
   const lvl = progressLevel(a);
   document.querySelectorAll('#progressBar .pstep').forEach((el) => {
     const step = Number(el.dataset.step);
-    el.classList.toggle('done', step < lvl || (lvl === 4 && step === 4));
+    const done = step < lvl || (lvl === 4 && step === 4);
+    el.classList.toggle('done', done);
     el.classList.toggle('now', step === lvl && lvl < 4);
-    el.querySelector('.dot').textContent = el.classList.contains('done') ? '✓' : step;
+    el.querySelector('.dot').innerHTML = done
+      ? '<span class="material-symbols-outlined">' + (step === 4 ? 'bolt' : 'check') + '</span>'
+      : step;
   });
+  const fill = $('plineFill');
+  if (fill) fill.style.width = (lvl >= 4 ? 100 : lvl === 3 ? 66.7 : lvl === 2 ? 33.3 : 0) + '%';
 
   const bits = [];
-  if (a.number) bits.push('Linked number: ' + a.number);
   if (a.aiMode) bits.push('AI: ' + a.aiMode + (s.geminiModel ? ' (' + s.geminiModel + ')' : ''));
   if (a.status === 'starting') bits.push('Server is starting — a few seconds…');
   if (a.status === 'awaiting_pairing') bits.push('Server is running — just link your WhatsApp.');
   if (a.status === 'connected') bits.push(a.paused ? 'Agent is paused — replies are off.' : 'Agent is LIVE — replying on your behalf.');
   $('statusLine').textContent = bits.join(' · ') || '—';
 
-  /* session health line */
-  const sess = a.session || {};
-  const healthy = !!sess.connected;
+  /* session detail line */
   const lastConn = sess.lastConnectedAt ? 'Last connected: ' + relTime(sess.lastConnectedAt) : '';
-  $('sessionLine').innerHTML =
-    'Session: <span class="rtag ' + (healthy ? 'g' : '') + '">' + (healthy ? 'Healthy' : esc(a.status || '—')) + '</span>' +
-    (lastConn ? ' <span>' + esc(lastConn) + '</span>' : '') +
-    ' · <span>Uptime ' + esc(fmtUptime(a.uptimeSeconds)) + '</span>';
+  $('sessionLine').textContent =
+    'Session: ' + (healthy ? 'Healthy' : statusLabel(a.status)) +
+    (lastConn ? ' · ' + lastConn : '') +
+    ' · Uptime ' + fmtUptime(a.uptimeSeconds);
 
   const showPairing = a.status === 'awaiting_pairing' && (a.pairingCode || a.qr);
   $('pairingBox').classList.toggle('hidden', !showPairing);
@@ -1194,11 +1368,12 @@ function renderAgent(a) {
   }
 
   $('pauseBtn').textContent = a.paused ? 'Resume agent' : 'Pause agent';
-  const c = a.counters || {};
-  $('stMsgs').textContent = c.messagesReceived || 0;
-  $('stReplies').textContent = c.repliesSent || 0;
-  $('stCalls').textContent = c.callsRejected || 0;
-  $('stToday').textContent = (a.stats && a.stats.today ? a.stats.today.replies : 0) || 0;
+  /* glance tiles show TODAY's numbers (mock labels) from the daily stats */
+  const td = (a.stats && a.stats.today) || {};
+  $('stMsgs').textContent = td.received || 0;
+  $('stReplies').textContent = td.replies || 0;
+  $('stCalls').textContent = td.calls || 0;
+  $('stToday').textContent = td.needsReply || 0;
 
   renderGlance(a);
   renderActivity(a);
@@ -1218,29 +1393,39 @@ function renderAgent(a) {
   }
 }
 
-/* ---- Today at a glance ---- */
+/* ---- Last 7 days chart (mock: track columns, today solid, tap a bar) ---- */
+let chartSel = -1; // selected bar index; -1 = today (default)
 function renderGlance(a) {
   const st = a.stats || {};
-  const today = st.today || {};
-  const peopleToday = conversations.filter((cv) => isToday(cv.lastAt)).length;
-  const waiting = Number(a.unreadTotal || 0);
-  $('glanceText').innerHTML =
-    'Your agent talked to <b style="color:var(--ink)">' + peopleToday + (peopleToday === 1 ? ' person' : ' people') + '</b> today, answered <b style="color:var(--ink)">' +
-    (today.replies || 0) + ' messages</b> for you, and <b style="color:var(--ink)">' + waiting + (waiting === 1 ? ' message is' : ' messages are') +
-    ' waiting</b> for your own reply.';
   const days = Array.isArray(st.last7) ? st.last7 : [];
   const vals = days.map((d) => Number(d.received || 0));
   const max = Math.max(1, ...vals);
   const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const todayIdx = days.length - 1;
+  if (chartSel > todayIdx) chartSel = -1;
   $('glanceBars').innerHTML = days.map((d, i) => {
     const ts = toTs(d.date) || (Date.now() - (days.length - 1 - i) * 86400000);
     const pct = Math.max(4, Math.round((vals[i] / max) * 100));
-    return '<div class="bar" style="height:' + pct + '%"><i style="height:100%"></i><span>' + dayNames[new Date(ts).getDay()] + '</span></div>';
+    const cls = 'cbar' + (i === todayIdx ? ' today' : '') + (i === chartSel ? ' sel' : '');
+    return '<button type="button" class="' + cls + '" data-chart-i="' + i + '" data-chart-day="' + dayNames[new Date(ts).getDay()] + '" data-chart-val="' + vals[i] + '">' +
+      '<span class="ctrack"><i style="height:' + pct + '%"></i></span>' +
+      '<span class="cday">' + dayNames[new Date(ts).getDay()] + '</span></button>';
   }).join('');
-  $('glanceBusiest').textContent = st.busiest
-    ? 'Busiest time: ' + st.busiest + ' · Messages per day, last 7 days'
-    : 'Messages per day, last 7 days';
+  const sel = chartSel >= 0 && days[chartSel] ? chartSel : todayIdx;
+  if (days.length) {
+    const ts = toTs(days[sel].date) || (Date.now() - (days.length - 1 - sel) * 86400000);
+    const lbl = sel === todayIdx ? 'Today' : dayNames[new Date(ts).getDay()];
+    $('chartPill').textContent = lbl + ': ' + (vals[sel] || 0) + ' msgs';
+  } else {
+    $('chartPill').textContent = 'Today: 0 msgs';
+  }
 }
+$('glanceBars').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-chart-i]');
+  if (!btn) return;
+  chartSel = Number(btn.getAttribute('data-chart-i'));
+  if (agent) renderGlance(agent);
+});
 
 /* ---- Live activity ---- */
 function renderActivity(a) {
@@ -1265,7 +1450,7 @@ function renderNumbers(a) {
   if (document.activeElement === $('numAdd')) return; // don't yank the list mid-typing
   allowSig = sig;
   $('allowChips').innerHTML = list.length
-    ? list.map((n) => '<span class="chip">' + esc(n) + ' <span class="x" data-remove-num="' + esc(n) + '" title="Remove">✕</span></span>').join('')
+    ? list.map((n) => '<span class="chip">' + esc(n) + '<span class="x" data-remove-num="' + esc(n) + '" title="Remove"><span class="material-symbols-outlined">close</span></span></span>').join('')
     : '<p class="hint">No numbers yet — add the first one below. With an empty list the agent replies to nobody.</p>';
 }
 
@@ -1323,6 +1508,36 @@ function renderRemindersDue() {
     '<button class="btn small secondary" data-dismiss-reminder="' + esc(cv.jid) + '" type="button">Dismiss</button></div>'
   ).join('');
 }
+/* ---- Contacts card (block / unblock) — was called by renderConversations but never defined ---- */
+function renderContacts() {
+  const el = $('contactsList');
+  if (!el) return;
+  const blocked = new Set(((agent && agent.settings && agent.settings.blockedNumbers) || []).map(String));
+  const seen = new Set();
+  let html = '';
+  for (const cv of conversations) {
+    const num = String(cv.number || '');
+    if (!num || seen.has(num)) continue;
+    seen.add(num);
+    const isB = blocked.has(num);
+    html += '<div class="kv"><div class="g"><b>' + esc(cv.name || num) + '</b><span class="muted">' + esc(fmtPhone(num) || num) + '</span></div>' +
+      (isB ? '<span class="rtag" style="background:#FDECEA;color:#B3261E">Blocked</span>' : '') +
+      '<button class="btn small ' + (isB ? '' : 'secondary') + '" data-block-num="' + esc(num) + '" data-block="' + (isB ? '0' : '1') + '" type="button">' + (isB ? 'Unblock' : 'Block') + '</button></div>';
+  }
+  for (const num of blocked) {
+    if (seen.has(num)) continue;
+    html += '<div class="kv"><div class="g"><b>' + esc(fmtPhone(num) || num) + '</b><span class="muted">Blocked number</span></div>' +
+      '<span class="rtag" style="background:#FDECEA;color:#B3261E">Blocked</span>' +
+      '<button class="btn small" data-block-num="' + esc(num) + '" data-block="0" type="button">Unblock</button></div>';
+  }
+  el.innerHTML = html || '<p class="muted" style="margin-top:6px">No contacts yet.</p>';
+}
+
+/* mock avatar palette for conversation rows (mint / lavender / pink cycle) */
+const AV_PALETTE = [
+  ['#8BF7C9', '#007352'], ['#77FAC4', '#002115'], ['#ECEDF8', '#191B23'],
+  ['#FFDAD7', '#410004'], ['#E6E8F2', '#3D4A42'],
+];
 function renderConversations() {
   const ae = document.activeElement;
   if (ae && $('convList').contains(ae) && ['TEXTAREA', 'INPUT', 'SELECT'].includes(ae.tagName)) return; // don't clobber an edit in progress
@@ -1330,32 +1545,40 @@ function renderConversations() {
   const src = searchResults || conversations;
   const filtered = src.filter(convPasses);
   if (!src.length) {
-    list.innerHTML = '<p class="muted" style="margin-top:8px">' + (searchResults ? 'No matches found.' : 'No conversations yet.') + '</p>';
-    $('convToggle').classList.add('hidden');
+    list.innerHTML = '<p class="muted empty">' + (searchResults ? 'No matches found.' : 'No conversations yet.') + '</p>';
   } else if (!filtered.length) {
-    list.innerHTML = '<p class="muted" style="margin-top:8px">Nothing matches this filter.</p>';
-    $('convToggle').classList.add('hidden');
+    list.innerHTML = '<p class="muted empty">Nothing matches this filter.</p>';
   } else {
-    const shown = (showAllConvs || searchResults) ? filtered : filtered.slice(0, 5);
-    list.innerHTML = shown.map((cv) => {
+    list.innerHTML = filtered.map((cv, idx) => {
       const name = cv.name || cv.number || 'Unknown';
+      const av = AV_PALETTE[idx % AV_PALETTE.length];
+      const unr = (cv.unread || 0) > 0;
+      let pv = esc(cv.snippet || cv.lastText || '');
+      if (cv.lastKind === 'voice') pv = '<span class="material-symbols-outlined" style="color:var(--cta)">mic</span>' + pv;
+      else if (cv.lastKind === 'photo') pv = '<span class="material-symbols-outlined">photo_camera</span>' + pv;
       let html = '<div class="conv" data-jid="' + esc(cv.jid) + '">' +
-        '<div class="ic">' + esc(initials(name, cv.number)) + '</div>' +
-        '<div class="b"><b>' + esc(name) + '</b>' + (cv.pinned ? ' <span title="Pinned">📌</span>' : '') + (cv.important ? ' <span style="color:#C0392B">★</span>' : '') + (cv.needsReply ? ' <span class="rtag" style="background:#FDECEA;color:#B3261E">Needs your reply</span>' : '') +
-        ' <span class="muted">· ' + esc(cv.number) + '</span>' +
-        '<p>' + esc(cv.snippet || cv.lastText || '') + '</p>' +
-        (cv.tags && cv.tags.length ? '<div>' + cv.tags.map((t) => '<span class="chip" style="padding:1px 8px;font-size:11px;margin:3px 4px 0 0">' + esc(t) + '</span>').join('') + '</div>' : '') +
-        (cv.reminderAt ? (toTs(cv.reminderAt) <= Date.now()
-          ? '<span class="rtag" style="background:#FDECEA;color:#B3261E;margin-top:4px">Reminder due</span>'
-          : '<span class="rtag" style="margin-top:4px">Reminder: ' + esc(new Date(toTs(cv.reminderAt)).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) + '</span>') : '') +
-        '</div>' +
-        (cv.unread ? '<span class="un">' + cv.unread + '</span>' : '') +
-        '<div class="tm">' + esc(fmtClock(cv.lastAt)) + '<br><button class="btn small" data-reply-jid="' + esc(cv.jid) + '" data-reply-num="' + esc(cv.number) + '" type="button">Reply</button><br>' +
-        '<button class="btn small secondary" data-pin-jid="' + esc(cv.jid) + '" type="button" style="margin-top:5px">' + (cv.pinned ? 'Pinned' : 'Pin') + '</button></div></div>';
+        '<div class="ic" style="background:' + av[0] + ';color:' + av[1] + '">' + esc(initials(name, cv.number)) + '</div>' +
+        '<div class="b">' +
+          '<div class="r1"><div class="nm">' +
+            (cv.pinned ? '<span class="material-symbols-outlined ms-fill pin-ic" title="Pinned">push_pin</span>' : '') +
+            '<b>' + esc(name) + '</b>' +
+            (cv.tags && cv.tags.length ? cv.tags.map((t) => '<span class="tagchip">' + esc(t) + '</span>').join('') : '') +
+          '</div><span class="tm' + (unr ? ' unr' : '') + '">' + esc(fmtClock(cv.lastAt)) + '</span></div>' +
+          '<div class="r2"><p class="pv' + (unr ? ' unr' : '') + '">' + pv + '</p>' +
+            (unr ? '<span class="un">' + cv.unread + '</span>' : '') + '</div>' +
+          (cv.needsReply ? '<div style="margin-top:4px"><span class="rtag" style="background:#FDECEA;color:#B3261E">Needs your reply</span></div>' : '') +
+          (cv.reminderAt ? '<div style="margin-top:4px">' + (toTs(cv.reminderAt) <= Date.now()
+            ? '<span class="rtag" style="background:#FDECEA;color:#B3261E">Reminder due</span>'
+            : '<span class="rtag">Reminder: ' + esc(new Date(toTs(cv.reminderAt)).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) + '</span>') + '</div>' : '') +
+        '</div></div>';
       if (expandedJid === cv.jid) {
         const msgs = convDetail[cv.jid] || [];
-        html += '<div class="conv-detail"><div class="chatbox">' +
-          (msgs.length ? msgs.map((m) => '<div class="bub ' + (m.dir === 'out' ? 'me' : 'ag') + '">' + esc(m.text) +
+        html += '<div class="conv-detail">' +
+          '<div class="conv-meta"><span class="muted">' + esc(fmtPhone(cv.number) || cv.number || '') + '</span><span class="spacer"></span>' +
+            '<button class="btn small secondary" data-pin-jid="' + esc(cv.jid) + '" type="button">' + (cv.pinned ? 'Unpin' : 'Pin') + '</button>' +
+            '<button class="btn small" data-reply-jid="' + esc(cv.jid) + '" data-reply-num="' + esc(cv.number) + '" type="button">Reply on WhatsApp</button></div>' +
+          '<div class="chatbox">' +
+          (msgs.length ? msgs.map((m) => '<div class="tbub ' + (m.dir === 'out' ? 'out' : 'in') + '">' + esc(m.text) +
             (m.summary ? '<div style="margin-top:5px;font-size:11.5px;opacity:.85"><i>Summary: ' + esc(m.summary) + '</i></div>' : '') + '</div>').join('') : '<p class="muted">No messages.</p>') +
           '</div>' +
           '<label>Note (only you see this)</label>' +
@@ -1369,8 +1592,6 @@ function renderConversations() {
       }
       return html;
     }).join('');
-    $('convToggle').classList.toggle('hidden', !!searchResults || filtered.length <= 5);
-    $('convToggle').textContent = showAllConvs ? 'Show fewer conversations' : 'View all conversations';
   }
   renderContacts();
   renderRemindersDue();
@@ -1424,7 +1645,8 @@ function stopPolling() {
 
 async function enterDashboard() {
   show('dashboard');
-  $('dashUserLine').textContent = user ? (user.name + ' · ' + user.email) : '—';
+  $('dashUserName').textContent = user ? user.name : '—';
+  $('dashUserLine').textContent = user ? user.email : '—';
   $('dashAvatar').textContent = user ? initials(user.name, user.email) : '?';
   try {
     const a = await refreshAgent();
@@ -1575,7 +1797,8 @@ async function addNumber() {
 $('numAddBtn').addEventListener('click', addNumber);
 $('numAdd').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addNumber(); } });
 $('allowChips').addEventListener('click', async (e) => {
-  const num = e.target.getAttribute('data-remove-num');
+  const x = e.target.closest('[data-remove-num]');
+  const num = x ? x.getAttribute('data-remove-num') : null;
   if (!num) return;
   const current = (agent && agent.settings && agent.settings.allowlist) || [];
   try {
@@ -1628,9 +1851,8 @@ document.querySelectorAll('.prof').forEach((el) => {
     whDirty = true;
   });
 });
-$('saveWhBtn').addEventListener('click', async () => {
-  const btn = $('saveWhBtn');
-  btn.disabled = true;
+async function persistWh(showToast) {
+  if (!agent) return;
   profilesState[activeProfileState] = $('profText').value;
   try {
     await putSettings({
@@ -1640,12 +1862,16 @@ $('saveWhBtn').addEventListener('click', async () => {
       replyLanguage: $('replyLang').value,
       profiles: { ...profilesState },
       activeProfile: activeProfileState,
-    }, 'Working hours & profile saved');
+    }, showToast ? 'Instructions saved' : null);
     whDirty = false;
     whSig = '';
     if (agent) renderAgent(agent);
   } catch (err) { toast(err.message, true); }
-  btn.disabled = false;
+}
+$('saveWhBtn').addEventListener('click', () => persistWh(true));
+/* working-hours + language controls save themselves (mock behaviour) */
+['whEnabled', 'whFrom', 'whTo', 'replyLang'].forEach((id) => {
+  $(id).addEventListener('change', () => persistWh(false));
 });
 
 /* Keyword rules */
@@ -1735,11 +1961,6 @@ $('convList').addEventListener('click', async (e) => {
   await markSeen(jid);
   renderConversations();
 });
-$('convToggle').addEventListener('click', () => {
-  showAllConvs = !showAllConvs;
-  renderConversations();
-});
-
 $('glanceCard').addEventListener('click', async (e) => {
   const btn = e.target.closest('[data-dismiss-reminder]');
   if (!btn) return;
@@ -1766,19 +1987,23 @@ async function doConvSearch() {
   try {
     const d = await api('/api/me/agent/search?q=' + encodeURIComponent(q));
     searchResults = Array.isArray(d.conversations) ? d.conversations : [];
-    $('convSearchClear').classList.remove('hidden');
     renderConversations();
   } catch (err) { toast(err.message, true); }
 }
 function clearConvSearch() {
   searchResults = null;
   $('convSearch').value = '';
-  $('convSearchClear').classList.add('hidden');
   renderConversations();
 }
-$('convSearchBtn').addEventListener('click', doConvSearch);
+let convSearchTimer = null;
+$('convSearch').addEventListener('input', () => {
+  clearTimeout(convSearchTimer);
+  convSearchTimer = setTimeout(() => {
+    if ($('convSearch').value.trim()) doConvSearch();
+    else clearConvSearch();
+  }, 300);
+});
 $('convSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doConvSearch(); } });
-$('convSearchClear').addEventListener('click', clearConvSearch);
 
 /* Contacts: block / unblock */
 $('contactsList').addEventListener('click', async (e) => {
@@ -1798,7 +2023,9 @@ $('contactsList').addEventListener('click', async (e) => {
 
 /* ---------------- landing / nav wiring ---------------- */
 ['navStartBtn', 'heroStartBtn', 'pricingStartBtn'].forEach((id) => $(id).addEventListener('click', gotoSignup));
-['navLoginBtn', 'heroLoginBtn'].forEach((id) => $(id).addEventListener('click', gotoLogin));
+$('navLoginBtn').addEventListener('click', gotoLogin);
+$('footLoginBtn').addEventListener('click', gotoLogin);
+$('navAvatarBtn').addEventListener('click', (e) => { if (token) { enterDashboard(); } else { gotoLogin(e); } });
 $('showSignup').addEventListener('click', gotoSignup);
 $('showForgot').addEventListener('click', (e) => { e.preventDefault(); showAuth('forgot'); });
 $('showLogin2').addEventListener('click', gotoLogin);
@@ -1892,7 +2119,7 @@ $('tplApplyBtn').addEventListener('click', () => {
   if (!key || !TEMPLATES[key]) { toast('Choose a template first', true); return; }
   $('profText').value = TEMPLATES[key];
   whDirty = true;
-  toast('Template applied — press "Save working hours" to keep it');
+  toast('Template applied — press "Save instructions" to keep it');
 });
 
 /* ---------------- v3: report ---------------- */
@@ -1901,12 +2128,15 @@ async function loadReport() {
   try {
     const d = await api('/api/me/agent/report?range=' + reportRange);
     const r = d.report || {};
+    $('reportSummary').textContent =
+      (r.replies || 0) + ' of ' + (r.received || 0) + ' messages handled by AI ' +
+      (reportRange === 'week' ? 'in the last 7 days' : 'today') + '. ' + (r.calls || 0) + ' calls blocked.';
     $('reportBody').innerHTML =
       '<div class="stats">' +
-      '<div class="stat"><b>' + (r.received || 0) + '</b><span>Received</span></div>' +
-      '<div class="stat"><b>' + (r.replies || 0) + '</b><span>Replies</span></div>' +
-      '<div class="stat"><b>' + (r.calls || 0) + '</b><span>Calls rejected</span></div>' +
-      '<div class="stat"><b>' + (r.needsReply || 0) + '</b><span>Needs reply</span></div>' +
+      '<div class="stat"><div class="s-top"><span>Messages</span></div><b>' + (r.received || 0) + '</b></div>' +
+      '<div class="stat"><div class="s-top"><span>AI replies</span></div><b>' + (r.replies || 0) + '</b></div>' +
+      '<div class="stat red"><div class="s-top"><span>Calls blocked</span></div><b>' + (r.calls || 0) + '</b></div>' +
+      '<div class="stat"><div class="s-top"><span>Needs reply</span></div><b>' + (r.needsReply || 0) + '</b></div>' +
       '</div>' +
       '<p class="muted" style="margin-top:10px">' + (r.pendingCount || 0) + ' conversation(s) are waiting for a reply.</p>' +
       ((r.topContacts || []).length
@@ -1919,6 +2149,12 @@ async function loadReport() {
 }
 $('repTodayBtn').addEventListener('click', () => { reportRange = 'today'; loadReport(); });
 $('repWeekBtn').addEventListener('click', () => { reportRange = 'week'; loadReport(); });
+$('reportToggle').addEventListener('click', () => {
+  const d = $('reportDetail');
+  const open = d.classList.toggle('hidden') === false;
+  $('reportToggle').textContent = open ? 'Hide report' : 'View report';
+  if (open) loadReport();
+});
 
 /* ---------------- v3: plan, referrals, push, install ---------------- */
 async function loadPlan() {
@@ -2084,7 +2320,8 @@ async function loadMe() {
     if (d.user) {
       user = { ...user, ...d.user };
       try { localStorage.setItem('nomi_saas_user', JSON.stringify(user)); } catch { /* ignore */ }
-      $('dashUserLine').textContent = user.name + ' · ' + user.email;
+      $('dashUserName').textContent = user.name;
+      $('dashUserLine').textContent = user.email;
       $('dashAvatar').textContent = initials(user.name, user.email);
     }
   } catch { /* ignore */ }
@@ -2127,10 +2364,16 @@ function slotLabel(n) {
 function renderSlotButtons() {
   const wrap = $('slotWrap');
   const sel = $('slotSelect');
+  const bar = $('slotBar');
   if (!wrap || !sel) return;
   /* No agent on the first number yet — setup state, nothing to switch. */
-  if (slotInfo[1] === null) { wrap.classList.add('hidden'); return; }
+  if (slotInfo[1] == null) {
+    wrap.classList.add('hidden');
+    if (bar) bar.classList.add('hidden');
+    return;
+  }
   wrap.classList.remove('hidden');
+  if (bar) bar.classList.remove('hidden');
   /* Rebuild options only when a label actually changed, so a status poll
      never disturbs the control; the active slot is always re-asserted. */
   const want = [slotLabel(1), slotLabel(2)];
@@ -2235,18 +2478,25 @@ document.querySelectorAll('.faq-q').forEach(function (btn) {
 // ---------- Bottom tab navigation for the dashboard ----------
 (function () {
   var TABS = [
-    { id: 'home', label: 'Home', icon: '<svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg>' },
-    { id: 'inbox', label: 'Inbox', icon: '<svg viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.5 0-3-.4-4.2-1.1L3 20l1.1-5.3A8.5 8.5 0 1 1 21 11.5z"/></svg>', badge: true },
-    { id: 'agent', label: 'Agent', icon: '<svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>' },
-    { id: 'activity', label: 'Activity', icon: '<svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>' },
-    { id: 'settings', label: 'Settings', icon: '<svg viewBox="0 0 24 24"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.2" fill="#fff"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2.2" fill="#fff"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="7" cy="17" r="2.2" fill="#fff"/></svg>' }
+    { id: 'home', label: 'Home', icon: '<span class="material-symbols-outlined">home</span>' },
+    { id: 'inbox', label: 'Inbox', icon: '<span class="material-symbols-outlined">inbox</span>', badge: true },
+    { id: 'agent', label: 'Agent', icon: '<span class="material-symbols-outlined">smart_toy</span>' },
+    { id: 'activity', label: 'Activity', icon: '<span class="material-symbols-outlined">monitoring</span>' },
+    { id: 'settings', label: 'Settings', icon: '<span class="material-symbols-outlined">settings</span>' }
   ];
   var MAP = {
-    'Agent status': 'home', 'Today at a glance': 'home', 'Report': 'home',
+    'Agent status': 'home', 'Today at a glance': 'home', 'Last 7 days': 'home', 'Report': 'home',
     'Messages for you': 'inbox', 'Contacts': 'inbox',
-    'Who can the agent reply to?': 'agent', 'Test your agent': 'agent', 'Working hours': 'agent', 'Keyword rules': 'agent', 'FAQs & greeting': 'agent',
+    'Who can the agent reply to?': 'agent', 'Test your agent': 'agent', 'Working hours': 'agent', 'Reply language': 'agent', 'Instructions': 'agent', 'Keyword rules': 'agent', 'FAQs & greeting': 'agent',
     'Live activity': 'activity', 'Live logs': 'activity',
-    'Settings': 'settings', 'Danger zone': 'settings', 'Plan & usage': 'settings', 'Sessions': 'settings', 'Backup': 'settings', 'Admin': 'settings'
+    'Account': 'settings', 'Settings': 'settings', 'Danger zone': 'settings', 'Plan & usage': 'settings', 'Sessions': 'settings', 'Backup': 'settings', 'Admin': 'settings'
+  };
+  /* per-tab title rows (mock screens 02/03) — home keeps the mock 01 layout (no title row) */
+  var TITLES = {
+    inbox: { t: 'Inbox', pill: '<span class="ai-pill off" id="inboxAiPill"><i class="pdot"></i><span class="ptx">AI Agent</span></span>' },
+    agent: { t: 'Agent', pill: '<span class="livepill off" id="agentTabPill"><i class="pdot"></i><span class="ptx">—</span></span>' },
+    activity: { t: 'Activity', pill: '' },
+    settings: { t: 'Settings', pill: '' }
   };
   var current = 'home';
   function build() {
@@ -2270,10 +2520,18 @@ document.querySelectorAll('.faq-q').forEach(function (btn) {
       var tab = (h && MAP[h.textContent.trim()]) || 'home';
       pages[tab].appendChild(card);
     });
+    /* title rows at the top of the inbox/agent/activity/settings pages */
+    Object.keys(TITLES).forEach(function (id) {
+      var ti = TITLES[id];
+      var row = document.createElement('div');
+      row.className = 'tab-title';
+      row.innerHTML = '<h1>' + ti.t + '</h1>' + (ti.pill || '');
+      pages[id].insertBefore(row, pages[id].firstChild);
+    });
     var bar = document.createElement('div');
     bar.className = 'tabbar'; bar.id = 'tabbar';
     bar.innerHTML = TABS.map(function (t) {
-      return '<button class="tabbtn" data-tab="' + t.id + '">' + t.icon + '<span>' + t.label + '</span>' + (t.badge ? '<span class="tb-badge hidden" data-tbadge>0</span>' : '') + '</button>';
+      return '<button class="tabbtn" data-tab="' + t.id + '"><span class="tic">' + t.icon + (t.badge ? '<span class="tb-badge hidden" data-tbadge>0</span>' : '') + '</span><span>' + t.label + '</span></button>';
     }).join('');
     wrap.appendChild(bar);
     bar.addEventListener('click', function (e) {
@@ -2282,6 +2540,8 @@ document.querySelectorAll('.faq-q').forEach(function (btn) {
     });
     var bell = document.getElementById('bellBtn');
     if (bell) bell.addEventListener('click', function () { setTab('inbox'); });
+    var avaBtn = document.getElementById('dashAvatarBtn');
+    if (avaBtn) avaBtn.addEventListener('click', function () { setTab('settings'); });
     setTab('home');
     setInterval(syncBadge, 1000);
     syncBadge();
