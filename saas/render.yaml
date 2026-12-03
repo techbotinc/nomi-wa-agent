@@ -1,0 +1,13 @@
+# Render deploy — SaaS server (website + agents isi ek service me)
+# Repo root se deploy karte waqt rootDir "saas" rakhein (dashboard me
+# Root Directory field), ya is file ko blueprint ke tor par chunein.
+services:
+  - type: web
+    name: nomi-wa-agent-saas
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    rootDir: saas
+    plan: free
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
