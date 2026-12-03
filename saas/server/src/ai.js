@@ -23,7 +23,13 @@ const systemOf = (cfg, onBehalf, firstContact) => {
     'You are a helpful WhatsApp assistant. Reply briefly in English.';
   const sys = onBehalf ? `${base}\n\n${BEHALF_FRAMING(firstContact)}` : base;
   const lang = { english: ' Always reply in English.', urdu: ' Always reply in Urdu (Urdu script).', roman: ' Always reply in Roman Urdu.', same: ' Reply in the same language and script the sender used.' }[cfg.language] || ' Always reply in English.';
-  return sys + lang;
+  // Low-confidence mode: the agent marks replies it cannot answer from the
+  // owner's instructions with an exact "UNSURE:" prefix. agent.js detects
+  // that prefix and holds the reply back instead of sending it.
+  const unsure = cfg.lowConfidence
+    ? ' IMPORTANT: If a question is about the owner but the instructions above do not give you enough information to answer it correctly, do NOT guess. Begin your reply with exactly "UNSURE:" followed by one short line saying what information is missing. Only use this when you truly cannot answer from the instructions.'
+    : '';
+  return sys + lang + unsure;
 };
 
 export function localReply(text) {
@@ -134,6 +140,27 @@ export async function transcribeVoiceNote(cfg, buffer) {
     }
   }
   return null;
+}
+
+// One-line summary of a long text (used for long voice-note transcripts).
+// Falls back to the first 140 characters when no AI key is available.
+export async function summarizeText(cfg, text) {
+  const src = String(text || '');
+  const fallback = src.slice(0, 140);
+  try {
+    if (cfg.geminiKey) {
+      const out = await geminiParts(
+        cfg,
+        [{ text: 'Summarize this voice-note transcript in ONE short line (max 20 words), in the same language as the text:\n' + src }],
+        'You write one-line summaries. Output only the summary line.',
+      );
+      if (out) return out.slice(0, 220);
+    } else if (cfg.openaiKey) {
+      const out = await openaiReply(cfg, 'Summarize this in ONE short line (max 20 words), in the same language as the text:\n' + src, 'You write one-line summaries. Output only the summary line.');
+      if (out) return out.slice(0, 220);
+    }
+  } catch { /* fall through to the plain fallback */ }
+  return fallback;
 }
 
 export async function describeImage(cfg, buffer, mime = 'image/jpeg', caption = '') {

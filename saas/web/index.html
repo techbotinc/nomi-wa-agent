@@ -8,6 +8,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#15AF7F">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<script>
+/* Apply the saved theme before first paint (avoids a flash) */
+try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch (e) {}
+</script>
 <style>
   :root{
     --bg:#F4F5F8; --card:#FFFFFF; --ink:#10131A; --body:#5B6070;
@@ -135,7 +142,7 @@
   #toast.err{background:var(--danger)}
 
   /* ---------- dashboard v2 additions ---------- */
-  .bell{position:relative;width:38px;height:38px;border:1px solid var(--border);background:#fff;border-radius:11px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
+  .bell{position:relative;width:38px;height:38px;border:1px solid var(--border);background:var(--card);border-radius:11px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
   .bell svg{width:19px;height:19px;fill:var(--ink)}
   .bell .n{position:absolute;top:-6px;right:-6px;background:#C0392B;color:#fff;font-size:10px;font-weight:700;min-width:18px;height:18px;border-radius:9px;display:flex;align-items:center;justify-content:center;padding:0 4px}
   .ava{width:38px;height:38px;border-radius:50%;background:var(--ink);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex:none;font-family:"Manrope",sans-serif}
@@ -164,10 +171,10 @@
   .chatbox{background:var(--bg);border:1px solid var(--border);border-radius:11px;padding:10px;min-height:60px}
   .bub{max-width:82%;padding:8px 11px;border-radius:12px;font-size:12.5px;margin-bottom:7px;color:var(--ink);width:fit-content;white-space:pre-wrap;word-break:break-word}
   .bub.me{background:#DCF3E9;margin-left:auto;border-bottom-right-radius:4px}
-  .bub.ag{background:#fff;border:1px solid var(--border);border-bottom-left-radius:4px}
+  .bub.ag{background:var(--card);border:1px solid var(--border);border-bottom-left-radius:4px}
   .bub:last-child{margin-bottom:0}
   .profs{display:flex;gap:8px;margin-top:4px}
-  .prof{flex:1;text-align:center;border:1.5px solid var(--border);border-radius:11px;padding:9px 4px;font-weight:700;font-size:12.5px;color:var(--ink);background:#fff;cursor:pointer}
+  .prof{flex:1;text-align:center;border:1.5px solid var(--border);border-radius:11px;padding:9px 4px;font-weight:700;font-size:12.5px;color:var(--ink);background:var(--card);cursor:pointer}
   .prof.on{border-color:var(--green);background:var(--green-soft);color:var(--cta)}
   .rule{display:flex;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--border);border-radius:11px;padding:9px 11px;margin-top:8px;font-size:12.5px}
   .rule b{color:var(--ink)}
@@ -184,11 +191,31 @@
   #view-dashboard .wrap-dash{padding-bottom:104px}
   .tabpage{display:none}
   .tabpage.on{display:block}
-  .tabbar{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:720px;background:#fff;border-top:1px solid var(--border);display:flex;z-index:60;box-shadow:0 -6px 24px rgba(16,19,26,.06);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+  .tabbar{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:720px;background:var(--card);border-top:1px solid var(--border);display:flex;z-index:60;box-shadow:0 -6px 24px rgba(16,19,26,.06);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
   .tabbtn{flex:1;background:none;border:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;color:var(--body);font:600 10.5px Inter,sans-serif;position:relative;border-radius:10px}
   .tabbtn svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
   .tabbtn.on{color:var(--green-dark)}
   .tabbtn .tb-badge{position:absolute;top:0;left:calc(50% + 2px);background:#C0392B;color:#fff;font-size:9.5px;font-weight:700;min-width:16px;height:16px;border-radius:8px;display:flex;align-items:center;justify-content:center;padding:0 4px}
+  .fchip{display:inline-block;padding:5px 12px;border-radius:999px;border:1px solid var(--border);background:var(--card);color:var(--body);font-size:12.5px;font-weight:700;cursor:pointer;margin:0 5px 6px 0}
+  .fchip.on{background:var(--green-soft);color:var(--cta);border-color:var(--green-border)}
+  .meter{background:var(--bg);border:1px solid var(--border);border-radius:999px;height:10px;overflow:hidden;margin:8px 0}
+  .meter i{display:block;height:100%;background:var(--green)}
+
+  /* ---------- dark theme ---------- */
+  [data-theme="dark"]{color-scheme:dark;--bg:#14171F;--card:#1B1F2A;--ink:#E8EAF0;--body:#A6ACBB;--border:#2A2F3D;--shadow:0 8px 24px rgba(0,0,0,.35);--green-soft:#123128;--green-border:#1F4D3D;--danger-soft:#3A1D1B}
+  [data-theme="dark"] header.site{background:rgba(20,23,31,.92)}
+  [data-theme="dark"] input[type="text"],[data-theme="dark"] input[type="email"],[data-theme="dark"] input[type="password"],[data-theme="dark"] input[type="number"],[data-theme="dark"] input[type="time"],[data-theme="dark"] textarea,[data-theme="dark"] select{background:#12151D}
+  [data-theme="dark"] input:focus,[data-theme="dark"] textarea:focus,[data-theme="dark"] select:focus{background:#12151D}
+  [data-theme="dark"] .pill{background:#232833}
+  [data-theme="dark"] .pstep .dot{background:#232833}
+  [data-theme="dark"] .note{color:#8FD8BC}
+  [data-theme="dark"] .bub.me{background:#17452F}
+  [data-theme="dark"] #toast{background:#E8EAF0;color:#10131A}
+  [data-theme="dark"] .btn.secondary{background:var(--card)}
+  [data-theme="dark"] .btn.secondary:hover{background:#232833}
+  [data-theme="dark"] .btn.danger{background:var(--card)}
+  [data-theme="dark"] .track{background:#3A4152}
+  [data-theme="dark"] .chatbox{background:#12151D}
 </style>
 </head>
 <body>
@@ -347,6 +374,7 @@
         <div style="height:16px"></div>
         <button type="submit" class="btn block" id="loginSubmit">Login</button>
       </form>
+      <p class="auth-switch" style="margin-top:10px"><a href="#" id="showForgot">Forgot password?</a></p>
       <p class="auth-switch">No account yet? <a href="#" id="showSignup">Sign up</a></p>
     </div>
 
@@ -364,6 +392,30 @@
         <button type="submit" class="btn block" id="signupSubmit">Create account</button>
       </form>
       <p class="auth-switch">Already have an account? <a href="#" id="showLogin">Log in</a></p>
+    </div>
+
+    <div class="auth-card hidden" id="forgotCard">
+      <h2>Reset your password</h2>
+      <p class="muted">Enter your account email — we will send you a reset link (valid for 1 hour).</p>
+      <form id="forgotForm">
+        <label for="forgotEmail">Email</label>
+        <input type="email" id="forgotEmail" required autocomplete="email" placeholder="you@example.com">
+        <div style="height:16px"></div>
+        <button type="submit" class="btn block" id="forgotSubmit">Send reset link</button>
+      </form>
+      <p class="auth-switch">Remembered it? <a href="#" id="showLogin2">Log in</a></p>
+    </div>
+
+    <div class="auth-card hidden" id="resetCard">
+      <h2>Choose a new password</h2>
+      <p class="muted">This link is valid for 1 hour. Setting a new password signs you out on all devices.</p>
+      <form id="resetForm">
+        <label for="resetPassword">New password</label>
+        <input type="password" id="resetPassword" required autocomplete="new-password" placeholder="At least 6 characters">
+        <div style="height:16px"></div>
+        <button type="submit" class="btn block" id="resetSubmit">Set new password</button>
+      </form>
+      <p class="auth-switch"><a href="#" id="showLogin3">Back to login</a></p>
     </div>
   </div>
 </div>
@@ -386,7 +438,16 @@
       </div>
       <div class="ava" id="dashAvatar">?</div>
       <button class="btn small secondary" id="logoutBtn">Logout</button>
+      <div style="flex-basis:100%;display:flex;gap:8px;align-items:center;margin-top:2px;flex-wrap:wrap">
+        <span class="muted" style="font-weight:700">Agent number:</span>
+        <button class="btn small secondary" id="slot1Btn" type="button">Number 1</button>
+        <button class="btn small secondary" id="slot2Btn" type="button">Number 2</button>
+        <div class="spacer"></div>
+        <button class="btn small secondary" id="themeBtn" type="button">Dark mode</button>
+      </div>
     </div>
+
+    <div id="announceBar"></div>
 
     <!-- Setup form (no agent yet) -->
     <div id="setupCard" class="card dash hidden">
@@ -486,11 +547,29 @@
         <p class="muted" id="glanceText">—</p>
         <div class="bars" id="glanceBars"></div>
         <p class="hint" id="glanceBusiest"></p>
+        <div id="remindersDue"></div>
+      </div>
+
+      <div class="card dash" id="reportCard">
+        <h3>Report</h3>
+        <div class="btn-row" style="margin:0 0 10px">
+          <button class="btn small" id="repTodayBtn" type="button">Today</button>
+          <button class="btn small secondary" id="repWeekBtn" type="button">Last 7 days</button>
+        </div>
+        <div id="reportBody"><p class="muted">Loading…</p></div>
       </div>
 
       <div class="card dash" id="inboxCard">
         <h3>Messages for you</h3>
         <p class="muted">People your agent talked to — tap one to read the conversation, or reply yourself on WhatsApp.</p>
+        <div class="inline-row">
+          <input type="text" id="convSearch" class="grow" placeholder="Search conversations and messages…">
+          <button class="btn small secondary" id="convSearchBtn" type="button">Search</button>
+          <button class="btn small secondary hidden" id="convSearchClear" type="button">Clear</button>
+        </div>
+        <div id="convFilters" style="margin-top:10px">
+          <span class="fchip on" data-filter="all">All</span><span class="fchip" data-filter="unread">Unread</span><span class="fchip" data-filter="important">Important</span><span class="fchip" data-filter="voice">Voice</span><span class="fchip" data-filter="photo">Photos</span><span class="fchip" data-filter="waiting">Waiting</span>
+        </div>
         <div id="convList"><p class="muted" style="margin-top:8px">No conversations yet.</p></div>
         <button class="btn secondary small hidden" id="convToggle" style="margin-top:10px;width:100%">View all conversations</button>
       </div>
@@ -560,6 +639,18 @@
           <div class="prof" data-profile="personal">Personal</div>
           <div class="prof" data-profile="night">Night</div>
         </div>
+        <label for="tplSelect">Use a template</label>
+        <div class="inline-row" style="margin-top:0">
+          <select id="tplSelect" class="grow">
+            <option value="">— Choose a ready-made template —</option>
+            <option value="office">Office</option>
+            <option value="shop">Shop</option>
+            <option value="clinic">Clinic</option>
+            <option value="freelancer">Freelancer</option>
+            <option value="personal">Personal</option>
+          </select>
+          <button class="btn small secondary" id="tplApplyBtn" type="button">Apply</button>
+        </div>
         <label for="profText">Profile instructions</label>
         <textarea id="profText" placeholder="Instructions the agent follows while this profile is active…"></textarea>
         <p class="hint">Switch the agent's instructions in one tap — each profile keeps its own text.</p>
@@ -582,6 +673,30 @@
         <input type="text" id="kwReply" placeholder="Reply text — sent when the keyword appears" style="margin-top:8px">
         <div style="height:10px"></div>
         <button class="btn secondary block" id="kwAddBtn" type="button">Add rule</button>
+      </div>
+
+      <div class="card dash">
+        <h3>FAQs &amp; greeting</h3>
+        <div class="switch-row" style="border-top:0;padding-top:0">
+          <span>First-time greeting<span class="hint" style="display:block">Sent once, before the agent's first reply to a new contact</span></span>
+          <label class="switch"><input type="checkbox" id="fgEnabled"><span class="track"></span></label>
+        </div>
+        <label for="fgText">Greeting text</label>
+        <input type="text" id="fgText" placeholder="e.g. Hello! I am Ahmed's AI assistant.">
+        <div class="switch-row">
+          <span>Low-confidence mode<span class="hint" style="display:block">When the agent is unsure of an answer, it stays silent and marks the chat "Needs your reply" instead of guessing</span></span>
+          <label class="switch"><input type="checkbox" id="lcEnabled"><span class="track"></span></label>
+        </div>
+        <div style="height:8px"></div>
+        <button class="btn secondary block" id="saveFaqSettingsBtn" type="button">Save greeting &amp; mode</button>
+        <label style="margin-top:18px">FAQs — answered instantly, before the AI</label>
+        <div id="faqList"></div>
+        <label for="faqQ">New FAQ</label>
+        <input type="text" id="faqQ" placeholder="Question — e.g. What are your office timings?">
+        <input type="text" id="faqA" placeholder="Answer — e.g. We are open 9 AM to 6 PM, Monday to Saturday." style="margin-top:8px">
+        <input type="text" id="faqK" placeholder="Keywords (comma separated) — e.g. timing, hours, open" style="margin-top:8px">
+        <div style="height:10px"></div>
+        <button class="btn secondary block" id="faqAddBtn" type="button">Add FAQ</button>
       </div>
 
       <div class="card dash">
@@ -613,6 +728,50 @@
       </div>
 
       <div class="card dash">
+        <h3>Plan &amp; usage</h3>
+        <div id="planBody"><p class="muted">Loading…</p></div>
+        <label for="refLink">Your referral link<span class="hint">Share it — every signup through your link counts as your referral</span></label>
+        <div class="inline-row" style="margin-top:0">
+          <input type="text" id="refLink" class="grow" readonly>
+          <button class="btn small secondary" id="refCopyBtn" type="button">Copy</button>
+        </div>
+        <div class="btn-row">
+          <button class="btn small secondary hidden" id="pushBtn" type="button">Enable notifications</button>
+          <button class="btn small secondary hidden" id="installBtn" type="button">Install app</button>
+        </div>
+      </div>
+
+      <div class="card dash">
+        <h3>Sessions</h3>
+        <p class="muted">Devices and browsers where you are logged in.</p>
+        <div id="sessionsList"><p class="muted" style="margin-top:6px">Loading…</p></div>
+        <div class="btn-row">
+          <button class="btn small danger" id="revokeAllBtn" type="button">Log out everywhere</button>
+        </div>
+      </div>
+
+      <div class="card dash">
+        <h3>Backup</h3>
+        <p class="muted">Export this number's settings, conversations and stats as a JSON file (API keys are never included), or restore from a previous export.</p>
+        <div class="btn-row">
+          <button class="btn small secondary" id="backupExportBtn" type="button">Export backup</button>
+          <button class="btn small secondary" id="backupImportBtn" type="button">Import backup</button>
+          <input type="file" id="backupFile" accept="application/json" class="hidden">
+        </div>
+      </div>
+
+      <div class="card dash hidden" id="adminCard">
+        <h3>Admin</h3>
+        <div id="adminBody"><p class="muted">Loading…</p></div>
+        <label for="annText">New announcement<span class="hint">Shown as a banner on every user's dashboard</span></label>
+        <div class="inline-row" style="margin-top:0">
+          <input type="text" id="annText" class="grow" placeholder="Announcement text…">
+          <button class="btn small" id="annAddBtn" type="button">Publish</button>
+        </div>
+        <div id="annList" style="margin-top:8px"></div>
+      </div>
+
+      <div class="card dash">
         <h3>Live logs</h3>
         <div id="logs">Loading…</div>
       </div>
@@ -640,6 +799,13 @@ try { user = JSON.parse(localStorage.getItem('nomi_saas_user') || 'null'); } cat
 let agent = null;
 let pollTimer = null;
 let logsTimer = null;
+let slowTimer = null;
+let currentSlot = Number(localStorage.getItem('nomi_slot') || 1) === 2 ? 2 : 1;
+let convFilter = 'all';
+let searchResults = null;
+let reportRange = 'today';
+let faqState = [];
+let faqSig = '';
 let settingsDirty = false;
 /* v2 state */
 let conversations = [];
@@ -670,6 +836,7 @@ async function api(path, opts = {}) {
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      ...(path.startsWith('/api/me/agent') ? { 'X-Agent-Slot': String(currentSlot) } : {}),
       ...(opts.headers || {}),
     },
   });
@@ -695,6 +862,8 @@ function showAuth(which) {
   show('auth');
   $('loginCard').classList.toggle('hidden', which !== 'login');
   $('signupCard').classList.toggle('hidden', which !== 'signup');
+  $('forgotCard').classList.toggle('hidden', which !== 'forgot');
+  $('resetCard').classList.toggle('hidden', which !== 'reset');
 }
 function gotoSignup(e) { if (e) e.preventDefault(); showAuth('signup'); }
 function gotoLogin(e) { if (e) e.preventDefault(); showAuth('login'); }
@@ -746,6 +915,7 @@ $('signupForm').addEventListener('submit', async (e) => {
         name: $('signupName').value.trim(),
         email: $('signupEmail').value.trim(),
         password: $('signupPassword').value,
+        ref: localStorage.getItem('nomi_ref') || undefined,
       }),
     });
     setSession(d.token, d.user);
@@ -888,6 +1058,7 @@ function renderAgent(a) {
   renderNumbers(a);
   renderWorkingHours(a);
   renderRules(a);
+  renderFaq(a);
 
   // Settings prefill — do not overwrite while the user is editing the form
   if (!settingsDirty) {
@@ -984,63 +1155,79 @@ function renderRules(a) {
 }
 
 /* ---- Conversations (Messages for you) + Contacts ---- */
+function convPasses(cv) {
+  if (searchResults) return true;
+  switch (convFilter) {
+    case 'unread': return (cv.unread || 0) > 0;
+    case 'important': return !!cv.important;
+    case 'voice': return cv.lastKind === 'voice';
+    case 'photo': return cv.lastKind === 'photo';
+    case 'waiting': return cv.lastDir === 'in';
+    default: return true;
+  }
+}
+function renderRemindersDue() {
+  const box = $('remindersDue');
+  if (!box) return;
+  const due = conversations.filter((cv) => cv.reminderAt && toTs(cv.reminderAt) <= Date.now());
+  if (!due.length) { box.innerHTML = ''; return; }
+  box.innerHTML = '<p style="color:var(--ink);font-weight:700;margin-top:12px">Reminders due</p>' + due.map((cv) =>
+    '<div class="rule"><div style="flex:1"><b>' + esc(cv.name || cv.number) + '</b> — ' + esc(cv.lastText || '') + '</div>' +
+    '<button class="btn small secondary" data-dismiss-reminder="' + esc(cv.jid) + '" type="button">Dismiss</button></div>'
+  ).join('');
+}
 function renderConversations() {
+  const ae = document.activeElement;
+  if (ae && $('convList').contains(ae) && ['TEXTAREA', 'INPUT', 'SELECT'].includes(ae.tagName)) return; // don't clobber an edit in progress
   const list = $('convList');
-  if (!conversations.length) {
-    list.innerHTML = '<p class="muted" style="margin-top:8px">No conversations yet.</p>';
+  const src = searchResults || conversations;
+  const filtered = src.filter(convPasses);
+  if (!src.length) {
+    list.innerHTML = '<p class="muted" style="margin-top:8px">' + (searchResults ? 'No matches found.' : 'No conversations yet.') + '</p>';
+    $('convToggle').classList.add('hidden');
+  } else if (!filtered.length) {
+    list.innerHTML = '<p class="muted" style="margin-top:8px">Nothing matches this filter.</p>';
     $('convToggle').classList.add('hidden');
   } else {
-    const shown = showAllConvs ? conversations : conversations.slice(0, 5);
+    const shown = (showAllConvs || searchResults) ? filtered : filtered.slice(0, 5);
     list.innerHTML = shown.map((cv) => {
       const name = cv.name || cv.number || 'Unknown';
       let html = '<div class="conv" data-jid="' + esc(cv.jid) + '">' +
-        '<div class="ic">' + esc(initials(cv.name, cv.number)) + '</div>' +
-        '<div class="b"><b>' + esc(name) + '</b>' +
-        (cv.important ? ' <span class="star" title="Marked important">★</span>' : '') +
-        ' <span class="muted">· ' + esc(cv.number || '') + '</span>' +
-        '<p>' + esc(cv.lastText || '') + '</p>' +
-        (cv.unread ? '<span class="unread">' + cv.unread + ' new</span>' : '') +
+        '<div class="ic">' + esc(initials(name, cv.number)) + '</div>' +
+        '<div class="b"><b>' + esc(name) + '</b>' + (cv.pinned ? ' <span title="Pinned">📌</span>' : '') + (cv.important ? ' <span style="color:#C0392B">★</span>' : '') + (cv.needsReply ? ' <span class="rtag" style="background:#FDECEA;color:#B3261E">Needs your reply</span>' : '') +
+        ' <span class="muted">· ' + esc(cv.number) + '</span>' +
+        '<p>' + esc(cv.snippet || cv.lastText || '') + '</p>' +
+        (cv.tags && cv.tags.length ? '<div>' + cv.tags.map((t) => '<span class="chip" style="padding:1px 8px;font-size:11px;margin:3px 4px 0 0">' + esc(t) + '</span>').join('') + '</div>' : '') +
+        (cv.reminderAt ? (toTs(cv.reminderAt) <= Date.now()
+          ? '<span class="rtag" style="background:#FDECEA;color:#B3261E;margin-top:4px">Reminder due</span>'
+          : '<span class="rtag" style="margin-top:4px">Reminder: ' + esc(new Date(toTs(cv.reminderAt)).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) + '</span>') : '') +
         '</div>' +
-        '<div class="tm">' + esc(fmtClock(cv.lastAt)) + '<br><button class="btn small" data-reply-jid="' + esc(cv.jid) + '" data-reply-num="' + esc(cv.number || '') + '" style="margin-top:5px">Reply</button></div>' +
-        '</div>';
+        (cv.unread ? '<span class="un">' + cv.unread + '</span>' : '') +
+        '<div class="tm">' + esc(fmtClock(cv.lastAt)) + '<br><button class="btn small" data-reply-jid="' + esc(cv.jid) + '" data-reply-num="' + esc(cv.number) + '" type="button">Reply</button><br>' +
+        '<button class="btn small secondary" data-pin-jid="' + esc(cv.jid) + '" type="button" style="margin-top:5px">' + (cv.pinned ? 'Pinned' : 'Pin') + '</button></div></div>';
       if (expandedJid === cv.jid) {
         const msgs = convDetail[cv.jid] || [];
         html += '<div class="conv-detail"><div class="chatbox">' +
-          (msgs.length ? msgs.map((m) => '<div class="bub ' + (m.dir === 'out' ? 'me' : 'ag') + '">' + esc(m.text) + '</div>').join('') : '<p class="muted">No messages.</p>') +
+          (msgs.length ? msgs.map((m) => '<div class="bub ' + (m.dir === 'out' ? 'me' : 'ag') + '">' + esc(m.text) +
+            (m.summary ? '<div style="margin-top:5px;font-size:11.5px;opacity:.85"><i>Summary: ' + esc(m.summary) + '</i></div>' : '') + '</div>').join('') : '<p class="muted">No messages.</p>') +
+          '</div>' +
+          '<label>Note (only you see this)</label>' +
+          '<textarea data-note-jid placeholder="Private note about this contact…">' + esc(cv.note || '') + '</textarea>' +
+          '<label>Tags (comma separated)</label>' +
+          '<input type="text" data-tags-jid value="' + esc((cv.tags || []).join(', ')) + '" placeholder="e.g. client, vip">' +
+          '<div class="inline-row">' +
+            '<select data-rem-jid class="grow"><option value="">Set a follow-up reminder…</option><option value="2h">In 2 hours</option><option value="tomorrow">Tomorrow</option><option value="2d">In 2 days</option><option value="clear">Clear reminder</option></select>' +
+            '<button class="btn small" data-save-meta="' + esc(cv.jid) + '" type="button">Save</button>' +
           '</div></div>';
       }
       return html;
     }).join('');
-    $('convToggle').classList.toggle('hidden', conversations.length <= 5);
+    $('convToggle').classList.toggle('hidden', !!searchResults || filtered.length <= 5);
     $('convToggle').textContent = showAllConvs ? 'Show fewer conversations' : 'View all conversations';
   }
   renderContacts();
+  renderRemindersDue();
 }
-
-function renderContacts() {
-  const box = $('contactsList');
-  const blocked = (agent && agent.settings && agent.settings.blockedNumbers) || [];
-  const seen = new Set();
-  const rows = [];
-  for (const cv of conversations) {
-    if (!cv.number) continue;
-    seen.add(cv.number);
-    const isBlocked = blocked.includes(cv.number);
-    rows.push('<div class="kv"><div class="g"><b>' + esc(cv.name || cv.number) + '</b>' +
-      '<span class="muted">' + esc(cv.number) + (cv.lastAt ? ' · last talked ' + esc(fmtClock(cv.lastAt)) : '') + (cv.chats ? ' · ' + cv.chats + ' chats' : '') + (isBlocked ? ' · blocked' : '') + '</span></div>' +
-      (isBlocked
-        ? '<button class="btn small secondary" data-block-num="' + esc(cv.number) + '" data-block="0">Unblock</button>'
-        : '<button class="btn small danger" data-block-num="' + esc(cv.number) + '" data-block="1">Block</button>') +
-      '</div>');
-  }
-  for (const num of blocked) {
-    if (seen.has(num)) continue;
-    rows.push('<div class="kv"><div class="g"><b>Unknown</b><span class="muted">' + esc(num) + ' · blocked</span></div>' +
-      '<button class="btn small secondary" data-block-num="' + esc(num) + '" data-block="0">Unblock</button></div>');
-  }
-  box.innerHTML = rows.length ? rows.join('') : '<p class="muted" style="margin-top:6px">No contacts yet.</p>';
-}
-
 async function refreshConversations() {
   try {
     const d = await api('/api/me/agent/conversations');
@@ -1076,13 +1263,16 @@ function startPolling() {
   stopPolling();
   pollTimer = setInterval(() => { refreshAgent().catch(() => {}); refreshConversations(); }, 3000);
   logsTimer = setInterval(refreshLogs, 3000);
+  slowTimer = setInterval(() => { loadReport(); loadPlan(); }, 15000);
   refreshLogs();
   refreshConversations();
+  loadReport();
 }
 function stopPolling() {
   if (pollTimer) clearInterval(pollTimer);
   if (logsTimer) clearInterval(logsTimer);
-  pollTimer = logsTimer = null;
+  if (slowTimer) clearInterval(slowTimer);
+  pollTimer = logsTimer = slowTimer = null;
 }
 
 async function enterDashboard() {
@@ -1093,6 +1283,13 @@ async function enterDashboard() {
     const a = await refreshAgent();
     if (a) startPolling();
   } catch (err) { toast(err.message, true); }
+  renderSlotButtons();
+  syncThemeBtn();
+  loadMe();
+  loadAnnouncements();
+  loadSessions();
+  loadPlan();
+  initPush();
 }
 
 /* setup form */
@@ -1333,6 +1530,41 @@ $('rulesList').addEventListener('click', async (e) => {
 
 /* Conversations: expand + reply */
 $('convList').addEventListener('click', async (e) => {
+  const pinBtn = e.target.closest('[data-pin-jid]');
+  if (pinBtn) {
+    const jid = pinBtn.getAttribute('data-pin-jid');
+    const cv = (searchResults || conversations).find((x) => x.jid === jid);
+    try {
+      await api('/api/me/agent/conversations/' + encodeURIComponent(jid) + '/meta', { method: 'POST', body: JSON.stringify({ pinned: !(cv && cv.pinned) }) });
+      if (cv) cv.pinned = !cv.pinned;
+      await refreshConversations();
+      toast(cv && cv.pinned ? 'Conversation pinned' : 'Conversation unpinned');
+    } catch (err) { toast(err.message, true); }
+    return;
+  }
+  const saveBtn = e.target.closest('[data-save-meta]');
+  if (saveBtn) {
+    const jid = saveBtn.getAttribute('data-save-meta');
+    const detail = saveBtn.closest('.conv-detail');
+    const noteEl = detail.querySelector('[data-note-jid]');
+    const tagsEl = detail.querySelector('[data-tags-jid]');
+    const remEl = detail.querySelector('[data-rem-jid]');
+    try {
+      await api('/api/me/agent/conversations/' + encodeURIComponent(jid) + '/meta', {
+        method: 'POST',
+        body: JSON.stringify({ note: noteEl.value, tags: tagsEl.value.split(',').map((t) => t.trim()).filter(Boolean) }),
+      });
+      const rv = remEl.value;
+      if (rv) {
+        const now = Date.now();
+        const at = rv === '2h' ? now + 2 * 3600e3 : rv === 'tomorrow' ? now + 24 * 3600e3 : rv === '2d' ? now + 48 * 3600e3 : null;
+        await api('/api/me/agent/conversations/' + encodeURIComponent(jid) + '/reminder', { method: 'POST', body: JSON.stringify({ at }) });
+      }
+      toast('Saved');
+      await refreshConversations();
+    } catch (err) { toast(err.message, true); }
+    return;
+  }
   const replyBtn = e.target.closest('[data-reply-jid]');
   if (replyBtn) {
     e.stopPropagation();
@@ -1360,6 +1592,46 @@ $('convToggle').addEventListener('click', () => {
   renderConversations();
 });
 
+$('glanceCard').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-dismiss-reminder]');
+  if (!btn) return;
+  const jid = btn.getAttribute('data-dismiss-reminder');
+  try {
+    await api('/api/me/agent/conversations/' + encodeURIComponent(jid) + '/reminder', { method: 'POST', body: JSON.stringify({ at: null }) });
+    const cv = conversations.find((x) => x.jid === jid);
+    if (cv) cv.reminderAt = 0;
+    renderConversations();
+  } catch (err) { toast(err.message, true); }
+});
+
+// ---- inbox filters + global search ----
+$('convFilters').addEventListener('click', (e) => {
+  const chip = e.target.closest('[data-filter]');
+  if (!chip) return;
+  convFilter = chip.getAttribute('data-filter');
+  document.querySelectorAll('#convFilters .fchip').forEach((c) => c.classList.toggle('on', c === chip));
+  renderConversations();
+});
+async function doConvSearch() {
+  const q = $('convSearch').value.trim();
+  if (!q) { clearConvSearch(); return; }
+  try {
+    const d = await api('/api/me/agent/search?q=' + encodeURIComponent(q));
+    searchResults = Array.isArray(d.conversations) ? d.conversations : [];
+    $('convSearchClear').classList.remove('hidden');
+    renderConversations();
+  } catch (err) { toast(err.message, true); }
+}
+function clearConvSearch() {
+  searchResults = null;
+  $('convSearch').value = '';
+  $('convSearchClear').classList.add('hidden');
+  renderConversations();
+}
+$('convSearchBtn').addEventListener('click', doConvSearch);
+$('convSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doConvSearch(); } });
+$('convSearchClear').addEventListener('click', clearConvSearch);
+
 /* Contacts: block / unblock */
 $('contactsList').addEventListener('click', async (e) => {
   const btn = e.target.closest('[data-block-num]');
@@ -1380,16 +1652,381 @@ $('contactsList').addEventListener('click', async (e) => {
 ['navStartBtn', 'heroStartBtn', 'pricingStartBtn'].forEach((id) => $(id).addEventListener('click', gotoSignup));
 ['navLoginBtn', 'heroLoginBtn'].forEach((id) => $(id).addEventListener('click', gotoLogin));
 $('showSignup').addEventListener('click', gotoSignup);
+$('showForgot').addEventListener('click', (e) => { e.preventDefault(); showAuth('forgot'); });
+$('showLogin2').addEventListener('click', gotoLogin);
+$('showLogin3').addEventListener('click', gotoLogin);
+
+$('forgotForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = $('forgotSubmit');
+  btn.disabled = true; btn.textContent = 'Sending…';
+  try {
+    await api('/api/auth/forgot', { method: 'POST', body: JSON.stringify({ email: $('forgotEmail').value.trim() }) });
+    toast('If that email is registered, a reset link is on its way');
+    showAuth('login');
+  } catch (err) { toast(err.message, true); }
+  btn.disabled = false; btn.textContent = 'Send reset link';
+});
+
+$('resetForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = $('resetSubmit');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    await api('/api/auth/reset', { method: 'POST', body: JSON.stringify({ token: window.__resetToken || '', password: $('resetPassword').value }) });
+    logout(false);
+    showAuth('login');
+    toast('Password updated — please log in with your new password');
+  } catch (err) { toast(err.message, true); }
+  btn.disabled = false; btn.textContent = 'Set new password';
+});
 $('showLogin').addEventListener('click', gotoLogin);
 $('authBack').addEventListener('click', (e) => { e.preventDefault(); show('landing'); });
 
+
+/* ---------------- v3: FAQs, greeting, low-confidence ---------------- */
+function renderFaq(a) {
+  const st = (a && a.settings) || {};
+  faqState = Array.isArray(st.faqs) ? st.faqs : [];
+  const sig = JSON.stringify([st.firstGreetingEnabled, st.firstGreetingText, st.lowConfidenceMode, faqState]);
+  if (sig === faqSig) return;
+  const ae = document.activeElement;
+  if (ae && ['fgText', 'faqQ', 'faqA', 'faqK'].includes(ae.id)) return;
+  faqSig = sig;
+  $('fgEnabled').checked = !!st.firstGreetingEnabled;
+  $('fgText').value = st.firstGreetingText || '';
+  $('lcEnabled').checked = !!st.lowConfidenceMode;
+  $('faqList').innerHTML = faqState.length
+    ? faqState.map((f, i) => '<div class="rule"><div style="flex:1"><b>' + esc(f.q) + '</b><br>' + esc(f.a) +
+        (f.keywords && f.keywords.length ? '<br><span class="muted">Keywords: ' + esc(f.keywords.join(', ')) + '</span>' : '') +
+        '</div><span class="x" data-remove-faq="' + i + '">✕</span></div>').join('')
+    : '<p class="hint">No FAQs yet — add your first one below.</p>';
+}
+async function saveAgentSettings(patch, okMsg) {
+  try {
+    const d = await api('/api/me/agent/settings', { method: 'PUT', body: JSON.stringify(patch) });
+    faqSig = '';
+    if (d.agent) renderAgent(d.agent);
+    if (okMsg) toast(okMsg);
+  } catch (err) { toast(err.message, true); }
+}
+$('saveFaqSettingsBtn').addEventListener('click', () => {
+  saveAgentSettings({
+    firstGreetingEnabled: $('fgEnabled').checked,
+    firstGreetingText: $('fgText').value.trim(),
+    lowConfidenceMode: $('lcEnabled').checked,
+  }, 'Greeting & mode saved');
+});
+$('faqAddBtn').addEventListener('click', () => {
+  const q = $('faqQ').value.trim();
+  const a = $('faqA').value.trim();
+  if (!q || !a) { toast('Add both a question and an answer', true); return; }
+  const keywords = $('faqK').value.split(',').map((t) => t.trim()).filter(Boolean);
+  $('faqQ').value = ''; $('faqA').value = ''; $('faqK').value = '';
+  saveAgentSettings({ faqs: [...faqState, { q, a, keywords }] }, 'FAQ added');
+});
+$('faqList').addEventListener('click', (e) => {
+  const idx = e.target.getAttribute('data-remove-faq');
+  if (idx === null) return;
+  saveAgentSettings({ faqs: faqState.filter((_, i) => i !== Number(idx)) }, 'FAQ removed');
+});
+
+/* ---------------- v3: instruction templates ---------------- */
+const TEMPLATES = {
+  office: "I work at an office, 9 AM to 6 PM, Monday to Saturday. If someone asks for me, tell them I am in a meeting or busy right now and will reply when free. For document or approval requests, note the details carefully and confirm I will review them today.",
+  shop: "I run a shop. For price questions, say: 'The owner will confirm the exact price shortly.' Take order details (item, quantity, delivery address) and confirm the owner will call back to confirm. Shop hours are 10 AM to 10 PM.",
+  clinic: "I work at a clinic. For appointment requests, note the patient's name, problem and preferred time, and confirm the clinic will call back to confirm. Never give medical advice — for emergencies, tell them to go to the nearest hospital immediately.",
+  freelancer: "I am a freelancer. For new project inquiries, ask about the project type, deadline and budget range, and confirm I will reply with a quote. For existing clients, note their message and say I will update them today.",
+  personal: "I am usually busy during the day. Greet friends and family warmly, take their message, and tell them I will reply myself in the evening. Do not share my location or schedule with anyone.",
+};
+$('tplApplyBtn').addEventListener('click', () => {
+  const key = $('tplSelect').value;
+  if (!key || !TEMPLATES[key]) { toast('Choose a template first', true); return; }
+  $('profText').value = TEMPLATES[key];
+  whDirty = true;
+  toast('Template applied — press "Save working hours" to keep it');
+});
+
+/* ---------------- v3: report ---------------- */
+async function loadReport() {
+  if (!agent) return;
+  try {
+    const d = await api('/api/me/agent/report?range=' + reportRange);
+    const r = d.report || {};
+    $('reportBody').innerHTML =
+      '<div class="stats">' +
+      '<div class="stat"><b>' + (r.received || 0) + '</b><span>Received</span></div>' +
+      '<div class="stat"><b>' + (r.replies || 0) + '</b><span>Replies</span></div>' +
+      '<div class="stat"><b>' + (r.calls || 0) + '</b><span>Calls rejected</span></div>' +
+      '<div class="stat"><b>' + (r.needsReply || 0) + '</b><span>Needs reply</span></div>' +
+      '</div>' +
+      '<p class="muted" style="margin-top:10px">' + (r.pendingCount || 0) + ' conversation(s) are waiting for a reply.</p>' +
+      ((r.topContacts || []).length
+        ? '<p style="color:var(--ink);font-weight:700;margin-top:8px">Top contacts</p>' + r.topContacts.map((c) =>
+            '<div class="kv"><div class="g"><b>' + esc(c.name || c.number) + '</b><span class="muted">' + esc(c.number) + '</span></div><span class="muted">' + c.count + ' messages</span></div>').join('')
+        : '');
+    $('repTodayBtn').className = 'btn small' + (reportRange === 'today' ? '' : ' secondary');
+    $('repWeekBtn').className = 'btn small' + (reportRange === 'week' ? '' : ' secondary');
+  } catch { /* ignore */ }
+}
+$('repTodayBtn').addEventListener('click', () => { reportRange = 'today'; loadReport(); });
+$('repWeekBtn').addEventListener('click', () => { reportRange = 'week'; loadReport(); });
+
+/* ---------------- v3: plan, referrals, push, install ---------------- */
+async function loadPlan() {
+  try {
+    const d = await api('/api/me/plan');
+    const used = ((d.usageThisMonth || {}).received || 0) + ((d.usageThisMonth || {}).replies || 0);
+    const limit = (d.limits && d.limits.messages) || 500;
+    const pct = Math.min(100, Math.round((used / limit) * 100));
+    const trial = d.trialEndsAt ? new Date(d.trialEndsAt).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+    $('planBody').innerHTML =
+      '<div class="kv"><div class="g"><b>Free plan</b><span class="muted">Trial ends ' + esc(trial) + '</span></div><span class="rtag g">' + (d.referralCount || 0) + ' referrals</span></div>' +
+      '<div class="meter"><i style="width:' + pct + '%"></i></div>' +
+      '<p class="muted">' + used + ' of ' + limit + ' messages used this month</p>';
+    $('refLink').value = location.origin + '/?ref=' + (d.referralCode || '');
+  } catch { /* ignore */ }
+}
+$('refCopyBtn').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('refLink').value); toast('Referral link copied'); }
+  catch { $('refLink').select(); document.execCommand('copy'); toast('Referral link copied'); }
+});
+
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstall = e;
+  $('installBtn').classList.remove('hidden');
+});
+$('installBtn').addEventListener('click', async () => {
+  if (!deferredInstall) return;
+  deferredInstall.prompt();
+  try { await deferredInstall.userChoice; } catch { /* ignore */ }
+  deferredInstall = null;
+  $('installBtn').classList.add('hidden');
+});
+function urlB64ToUint8(b64) {
+  const padding = '='.repeat((4 - (b64.length % 4)) % 4);
+  const base64 = (b64 + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(base64);
+  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+}
+async function initPush() {
+  if (!('serviceWorker' in navigator)) return;
+  try { window.__swReg = await navigator.serviceWorker.register('sw.js'); } catch { return; }
+  try {
+    const d = await api('/api/push/key');
+    if (d && d.publicKey) { window.__vapidKey = d.publicKey; $('pushBtn').classList.remove('hidden'); }
+  } catch { /* push not configured on the server — button stays hidden */ }
+}
+$('pushBtn').addEventListener('click', async () => {
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { toast('Notification permission was not granted', true); return; }
+    const reg = window.__swReg || (await navigator.serviceWorker.ready);
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8(window.__vapidKey) });
+    await api('/api/push/subscribe', { method: 'POST', body: JSON.stringify(sub) });
+    toast('Notifications enabled');
+    $('pushBtn').classList.add('hidden');
+  } catch (err) { toast('Could not enable notifications: ' + err.message, true); }
+});
+
+/* ---------------- v3: sessions ---------------- */
+async function loadSessions() {
+  try {
+    const d = await api('/api/me/sessions');
+    const list = d.sessions || [];
+    $('sessionsList').innerHTML = list.length ? list.map((sx) =>
+      '<div class="kv"><div class="g"><b>' + (sx.current ? 'This device' : 'Session') + '</b><span class="muted">' + esc(relTime(sx.createdAt)) + (sx.userAgent ? ' · ' + esc(String(sx.userAgent).slice(0, 60)) : '') + '</span></div>' +
+      (sx.current ? '<span class="rtag g">Current</span>' : '<button class="btn small danger" data-revoke-sid="' + esc(sx.id) + '" type="button">Revoke</button>') + '</div>'
+    ).join('') : '<p class="muted" style="margin-top:6px">No sessions found.</p>';
+  } catch { /* ignore */ }
+}
+$('sessionsList').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-revoke-sid]');
+  if (!btn) return;
+  try {
+    await api('/api/me/sessions/' + encodeURIComponent(btn.getAttribute('data-revoke-sid')), { method: 'DELETE' });
+    toast('Session revoked');
+    loadSessions();
+  } catch (err) { toast(err.message, true); }
+});
+$('revokeAllBtn').addEventListener('click', async () => {
+  if (!confirm('Log out on ALL devices, including this one? You will need to log in again.')) return;
+  try { await api('/api/me/sessions/revoke-all', { method: 'POST' }); } catch { /* token may already be invalid — fine */ }
+  logout(false);
+  showAuth('login');
+  toast('You have been logged out everywhere');
+});
+
+/* ---------------- v3: backup ---------------- */
+$('backupExportBtn').addEventListener('click', async () => {
+  try {
+    const d = await api('/api/me/agent/backup');
+    const blob = new Blob([JSON.stringify(d.backup, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'nomi-agent-backup-number' + currentSlot + '.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast('Backup downloaded');
+  } catch (err) { toast(err.message, true); }
+});
+$('backupImportBtn').addEventListener('click', () => $('backupFile').click());
+$('backupFile').addEventListener('change', async () => {
+  const f = $('backupFile').files[0];
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    const d = await api('/api/me/agent/backup/import', { method: 'POST', body: JSON.stringify(data) });
+    settingsDirty = false; whDirty = false;
+    allowSig = rulesSig = whSig = faqSig = '';
+    if (d.agent) renderAgent(d.agent);
+    await refreshConversations();
+    toast('Backup imported');
+  } catch (err) { toast('Import failed: ' + err.message, true); }
+  $('backupFile').value = '';
+});
+
+/* ---------------- v3: announcements + admin ---------------- */
+async function loadAnnouncements() {
+  try {
+    const d = await api('/api/announcements');
+    let dismissed = [];
+    try { dismissed = JSON.parse(localStorage.getItem('nomi_dismissed_ann') || '[]'); } catch { /* ignore */ }
+    const items = (d.announcements || []).filter((a) => !dismissed.includes(a.id));
+    $('announceBar').innerHTML = items.map((a) =>
+      '<div class="note" style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><div style="flex:1">' + esc(a.text) + '</div>' +
+      '<span data-dismiss-ann="' + esc(a.id) + '" style="cursor:pointer;font-weight:800;padding:2px 6px">✕</span></div>'
+    ).join('');
+  } catch { /* ignore */ }
+}
+$('announceBar').addEventListener('click', (e) => {
+  const id = e.target.getAttribute('data-dismiss-ann');
+  if (!id) return;
+  let dismissed = [];
+  try { dismissed = JSON.parse(localStorage.getItem('nomi_dismissed_ann') || '[]'); } catch { /* ignore */ }
+  dismissed.push(id);
+  try { localStorage.setItem('nomi_dismissed_ann', JSON.stringify(dismissed)); } catch { /* ignore */ }
+  loadAnnouncements();
+});
+function renderAnnList(list) {
+  $('annList').innerHTML = list.length
+    ? list.map((a) => '<div class="rule"><div style="flex:1">' + esc(a.text) + '</div><span class="x" data-del-ann="' + esc(a.id) + '" title="Delete">✕</span></div>').join('')
+    : '<p class="hint">No announcements.</p>';
+}
+async function loadAdmin() {
+  if (!user || !user.isAdmin) { $('adminCard').classList.add('hidden'); return; }
+  $('adminCard').classList.remove('hidden');
+  try {
+    const d = await api('/api/admin/overview');
+    const t = d.totals || {};
+    $('adminBody').innerHTML =
+      '<p class="muted" style="margin-bottom:8px">' + (t.users || 0) + ' users · ' + (t.agents || 0) + ' agents · ' + (t.messages || 0) + ' messages total</p>' +
+      (d.users || []).map((u) =>
+        '<div class="kv"><div class="g"><b>' + esc(u.name) + '</b><span class="muted">' + esc(u.email) + ' · joined ' + esc(new Date(u.createdAt).toLocaleDateString([], { day: 'numeric', month: 'short' })) + (u.verified ? ' · verified' : ' · unverified') + '</span></div>' +
+        '<span class="rtag' + (u.agentStatus === 'connected' ? ' g' : '') + '">' + esc(u.agentStatus) + '</span><span class="muted">' + (u.messages || 0) + ' msgs</span></div>'
+      ).join('');
+    renderAnnList(d.announcements || []);
+  } catch { /* ignore */ }
+}
+async function loadMe() {
+  try {
+    const d = await api('/api/me');
+    if (d.user) {
+      user = { ...user, ...d.user };
+      try { localStorage.setItem('nomi_saas_user', JSON.stringify(user)); } catch { /* ignore */ }
+      $('dashUserLine').textContent = user.name + ' · ' + user.email;
+      $('dashAvatar').textContent = initials(user.name, user.email);
+    }
+  } catch { /* ignore */ }
+  loadAdmin();
+}
+$('annAddBtn').addEventListener('click', async () => {
+  const text = $('annText').value.trim();
+  if (!text) { toast('Type the announcement first', true); return; }
+  try {
+    const d = await api('/api/admin/announcements', { method: 'POST', body: JSON.stringify({ text }) });
+    $('annText').value = '';
+    renderAnnList(d.announcements || []);
+    loadAnnouncements();
+    toast('Announcement published');
+  } catch (err) { toast(err.message, true); }
+});
+$('annList').addEventListener('click', async (e) => {
+  const id = e.target.getAttribute('data-del-ann');
+  if (!id) return;
+  try {
+    const d = await api('/api/admin/announcements/' + encodeURIComponent(id), { method: 'DELETE' });
+    renderAnnList(d.announcements || []);
+    loadAnnouncements();
+  } catch (err) { toast(err.message, true); }
+});
+
+/* ---------------- v3: second number (slot switcher) ---------------- */
+function renderSlotButtons() {
+  $('slot1Btn').className = 'btn small' + (currentSlot === 1 ? '' : ' secondary');
+  $('slot2Btn').className = 'btn small' + (currentSlot === 2 ? '' : ' secondary');
+}
+async function switchSlot(n) {
+  if (n === currentSlot) return;
+  currentSlot = n;
+  try { localStorage.setItem('nomi_slot', String(n)); } catch { /* ignore */ }
+  renderSlotButtons();
+  stopPolling();
+  conversations = [];
+  expandedJid = null;
+  convDetail = {};
+  testHistory = [];
+  searchResults = null;
+  settingsDirty = false; whDirty = false;
+  allowSig = rulesSig = whSig = faqSig = '';
+  renderTestChat();
+  try {
+    const a = await refreshAgent();
+    if (a) { startPolling(); loadReport(); }
+  } catch (err) { toast(err.message, true); }
+  refreshConversations();
+}
+$('slot1Btn').addEventListener('click', () => switchSlot(1));
+$('slot2Btn').addEventListener('click', () => switchSlot(2));
+
+/* ---------------- v3: dark mode ---------------- */
+function syncThemeBtn() {
+  $('themeBtn').textContent = document.documentElement.dataset.theme === 'dark' ? 'Light mode' : 'Dark mode';
+}
+$('themeBtn').addEventListener('click', () => {
+  const dark = document.documentElement.dataset.theme !== 'dark';
+  if (dark) document.documentElement.dataset.theme = 'dark';
+  else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem('nomi_theme', dark ? 'dark' : 'light'); } catch { /* ignore */ }
+  syncThemeBtn();
+});
+
 /* ---------------- init ---------------- */
 (async function init() {
+  const params = new URLSearchParams(location.search);
+  if (params.get('ref')) { try { localStorage.setItem('nomi_ref', params.get('ref')); } catch { /* ignore */ } }
+  if (params.get('reset')) {
+    window.__resetToken = params.get('reset');
+    history.replaceState({}, '', location.pathname);
+    showAuth('reset');
+    return;
+  }
+  if (params.get('verify')) {
+    const vt = params.get('verify');
+    history.replaceState({}, '', location.pathname);
+    try {
+      await api('/api/auth/verify', { method: 'POST', body: JSON.stringify({ token: vt }) });
+      toast('Email verified — thank you!');
+    } catch (err) { toast(err.message, true); }
+    if (!token) { showAuth('login'); return; }
+  }
   if (token) {
     try {
       await enterDashboard();
       return;
-    } catch { /* token invalid — landing par raho */ }
+    } catch { /* token invalid — stay on landing */ }
   }
   show('landing');
 })();
@@ -1406,11 +2043,11 @@ $('authBack').addEventListener('click', (e) => { e.preventDefault(); show('landi
     { id: 'settings', label: 'Settings', icon: '<svg viewBox="0 0 24 24"><line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2.2" fill="#fff"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2.2" fill="#fff"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="7" cy="17" r="2.2" fill="#fff"/></svg>' }
   ];
   var MAP = {
-    'Agent status': 'home', 'Today at a glance': 'home',
+    'Agent status': 'home', 'Today at a glance': 'home', 'Report': 'home',
     'Messages for you': 'inbox', 'Contacts': 'inbox',
-    'Who can the agent reply to?': 'agent', 'Test your agent': 'agent', 'Working hours': 'agent', 'Keyword rules': 'agent',
+    'Who can the agent reply to?': 'agent', 'Test your agent': 'agent', 'Working hours': 'agent', 'Keyword rules': 'agent', 'FAQs & greeting': 'agent',
     'Live activity': 'activity', 'Live logs': 'activity',
-    'Settings': 'settings', 'Danger zone': 'settings'
+    'Settings': 'settings', 'Danger zone': 'settings', 'Plan & usage': 'settings', 'Sessions': 'settings', 'Backup': 'settings', 'Admin': 'settings'
   };
   var current = 'home';
   function build() {
