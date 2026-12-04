@@ -13,7 +13,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 public class MainActivity extends Activity {
-    private static final String HOME_URL = "https://nomi-wa-agent-web.vercel.app";
+    private static final String HOME_URL = "https://nomi-wa-agent-web.vercel.app/?app=1";
     private WebView webView;
     private ValueCallback<Uri[]> fileCallback;
     private static final int FILE_CHOOSER_REQUEST = 1001;
@@ -25,6 +25,8 @@ public class MainActivity extends Activity {
         webView = findViewById(R.id.webview);
 
         WebSettings s = webView.getSettings();
+        // The site detects this marker and opens the app experience (login/dashboard), never the landing page.
+        s.setUserAgentString(s.getUserAgentString() + " NomiWAApp/1.1");
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setLoadWithOverviewMode(true);

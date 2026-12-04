@@ -1087,6 +1087,11 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
 const $ = (id) => document.getElementById(id);
 const API = () => (window.SAAS_API || '');
 let token = localStorage.getItem('nomi_saas_token') || localStorage.getItem('saas_token') || '';
+/* App mode: the Android app (custom user agent, or ?app=1) never sees the marketing landing page — it opens on login / the dashboard. */
+window.__APP_MODE = /NomiWAApp/.test(navigator.userAgent)
+  || new URLSearchParams(location.search).get('app') === '1'
+  || (function () { try { return sessionStorage.getItem('nomi_app_mode') === '1'; } catch (e) { return false; } })();
+if (window.__APP_MODE) { try { sessionStorage.setItem('nomi_app_mode', '1'); } catch (e) { /* ignore */ } }
 let user = null;
 try { user = JSON.parse(localStorage.getItem('nomi_saas_user') || 'null'); } catch { user = null; }
 let agent = null;
@@ -1149,6 +1154,7 @@ async function api(path, opts = {}) {
 
 /* ---------------- view switching ---------------- */
 function show(view) {
+  if (view === 'landing' && window.__APP_MODE) view = 'auth';
   $('view-landing').classList.toggle('hidden', view !== 'landing');
   $('view-auth').classList.toggle('hidden', view !== 'auth');
   $('view-dashboard').classList.toggle('hidden', view !== 'dashboard');
