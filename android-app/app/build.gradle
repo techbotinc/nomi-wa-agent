@@ -1,0 +1,24 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.nomi.waagent'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.nomi.waagent'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    buildTypes {
+        release {
+            // Signed with the debug key so the APK is directly installable.
+            signingConfig signingConfigs.debug
+            minifyEnabled false
+        }
+    }
+}
