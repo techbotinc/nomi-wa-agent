@@ -488,6 +488,11 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
   .ad-slot{border:2px dashed var(--border);border-radius:14px;padding:28px 14px;margin:16px 0 6px}
   .ad-slot b{font-size:21px;color:var(--ink);display:block}
   .ad-slot span{font-size:13px;color:var(--body)}
+  /* logout warning modal (logout also disconnects the WhatsApp agent) */
+  #logoutOverlay{position:fixed;inset:0;z-index:330;background:rgba(8,10,14,.74);display:flex;align-items:center;justify-content:center;padding:18px}
+  .logout-card{background:var(--card);border-radius:18px;max-width:420px;width:100%;padding:26px 22px;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+  .logout-card h3{font-size:19px;color:var(--ink);margin-bottom:10px}
+  .logout-card p{font-size:14.5px;line-height:1.6;color:var(--body)}
 </style>
 </head>
 <body>
@@ -1279,6 +1284,18 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
     <div class="btn-row" style="justify-content:center;margin-top:12px">
       <button class="btn" id="adClaimBtn" type="button" disabled>Claim +5 credits</button>
       <button class="btn secondary" id="adCloseBtn" type="button">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======================= LOGOUT WARNING MODAL ======================= -->
+<div id="logoutOverlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="logoutTitle">
+  <div class="logout-card">
+    <h3 id="logoutTitle">Log out of Nomi WA Agent?</h3>
+    <p>This will also disconnect your WhatsApp agent. Your agent will stop replying to messages until you log in again and re-link your WhatsApp. Your settings, credits and history stay saved.</p>
+    <div class="btn-row" style="margin-top:18px">
+      <button class="btn secondary" id="logoutStayBtn" type="button">Stay logged in</button>
+      <button class="btn danger" id="logoutConfirmBtn" type="button">Log out &amp; disconnect</button>
     </div>
   </div>
 </div>
@@ -2270,10 +2287,34 @@ $('deleteBtn').addEventListener('click', async () => {
     toast('Agent deleted');
   } catch (err) { toast(err.message, true); }
 });
-$('logoutBtnTop').addEventListener('click', () => {
-  if (!confirm('Log out of Nomi WA Agent?')) return;
-  logout(true);
-});
+/* ---------------- logout: warning modal + agent disconnect ----------------
+   Logging out ends the WhatsApp agent session too — the server logs the
+   agent out of WhatsApp and wipes its auth — so the header button opens
+   this styled warning first, never a bare native confirm. */
+function openLogoutModal() {
+  $('logoutOverlay').classList.remove('hidden');
+  $('logoutStayBtn').focus();
+}
+function closeLogoutModal() { $('logoutOverlay').classList.add('hidden'); }
+async function performLogout() {
+  // The endpoint needs the token, so it runs BEFORE local state clears.
+  // It revokes this web session and disconnects the WhatsApp agent.
+  try {
+    await fetch(API() + '/api/auth/logout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+      body: '{}',
+    });
+  } catch { /* network gone — the local logout below still proceeds */ }
+  logout(false);
+  showAuth('wa');
+  toast('Logged out — your agent has been disconnected.');
+}
+$('logoutBtnTop').addEventListener('click', openLogoutModal);
+$('logoutStayBtn').addEventListener('click', closeLogoutModal);
+$('logoutConfirmBtn').addEventListener('click', () => { closeLogoutModal(); performLogout(); });
+$('logoutOverlay').addEventListener('click', (e) => { if (e.target === $('logoutOverlay')) closeLogoutModal(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('logoutOverlay').classList.contains('hidden')) closeLogoutModal(); });
 
 /* ---------------- v2 controls ---------------- */
 async function putSettings(body, okMsg) {

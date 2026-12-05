@@ -429,6 +429,16 @@ function startInstance(userId, slot = 1) {
     saveUsers();
   };
   instances.set(key, inst);
+  if (rec.loggedOut) {
+    // Dashboard logout ended this WhatsApp session (auth wiped). Keep
+    // the instance parked in 'logged_out' — above all at boot, where a
+    // plain start() would recreate the auth dir and go hunting for a
+    // pairing the user never asked for. The session only comes back
+    // when the user re-links (pairing login RELINK, repair, restart).
+    inst.status = 'logged_out';
+    inst.log('Agent is logged out — log in and re-link WhatsApp to resume');
+    return inst;
+  }
   inst.start().catch((e) => inst.log('Start error:', e.message));
   return inst;
 }
@@ -624,11 +634,17 @@ async function promotePending(sess) {
     if (!rec) {
       setRec(user.id, 1, { settings: defaultAgentSettings(number), secrets: { geminiApiKey: '', openaiApiKey: '' }, createdAt: Date.now() });
       saveAgents();
-    } else if (rec.settings.pairingNumber !== number) {
-      // The account re-linked with a (new) number — the agent follows it.
-      rec.settings.pairingNumber = number;
-      rec.settings.ownerNumber = number;
-      saveAgents();
+    } else {
+      // A completed pairing IS the re-link: if a dashboard logout ended
+      // this agent's session, that state ends here — the promoted auth
+      // below is the agent's live session again.
+      if (rec.loggedOut) { delete rec.loggedOut; saveAgents(); }
+      if (rec.settings.pairingNumber !== number) {
+        // The account re-linked with a (new) number — the agent follows it.
+        rec.settings.pairingNumber = number;
+        rec.settings.ownerNumber = number;
+        saveAgents();
+      }
     }
     const sid = createSession(user, { headers: {} });
     saveUsers();
@@ -893,6 +909,34 @@ const server = http.createServer(async (req, res) => {
       user.emailVerified = true;
       clearActionToken(user, 'verify');
       saveUsers();
+      return sendJson(res, 200, { ok: true });
+    }
+    if (p === '/api/auth/logout' && req.method === 'POST') {
+      // Logging out revokes THIS web session — and, by the owner's rule,
+      // also ends the WhatsApp session of every agent slot the user has:
+      // the agent is logged out of WhatsApp and its auth is wiped, so it
+      // stops replying until the user logs in again and re-links. The
+      // account, settings, credits and history are NOT touched. Always
+      // 200 (idempotent): with an already-dead token there is nothing to
+      // revoke, and the client still clears its local session.
+      const auth = authOf(req);
+      if (auth) {
+        const { user, payload } = auth;
+        if (payload.sid) {
+          user.deniedSids = [...(user.deniedSids || []), payload.sid];
+          user.sessions = (user.sessions || []).filter((s) => s.sid !== payload.sid);
+        }
+        for (const slot of SLOT_KEYS) {
+          const rec = getRec(user.id, slot);
+          if (!rec) continue;
+          const inst = instances.get(`${user.id}:${slot}`);
+          if (inst) await inst.logoutWhatsApp();
+          else { try { fs.rmSync(path.join(userAgentDir(user.id, slot), 'auth_info'), { recursive: true, force: true }); } catch { /* ignore */ } }
+          rec.loggedOut = true;
+        }
+        saveUsers();
+        saveAgents();
+      }
       return sendJson(res, 200, { ok: true });
     }
 
@@ -1163,10 +1207,14 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/me/agent/pause' && req.method === 'POST') { inst?.setPaused(true); return sendJson(res, 200, { agent: serializeAgent(uid, slot) }); }
       if (p === '/api/me/agent/resume' && req.method === 'POST') { inst?.setPaused(false); return sendJson(res, 200, { agent: serializeAgent(uid, slot) }); }
       if (p === '/api/me/agent/restart' && req.method === 'POST') {
+        // Restart/Re-link is an explicit re-link: a logout-ended session
+        // (rec.loggedOut) comes back here instead of staying parked.
+        if (rec.loggedOut) { delete rec.loggedOut; saveAgents(); }
         if (inst) await inst.restart(); else startInstance(uid, slot);
         return sendJson(res, 200, { agent: serializeAgent(uid, slot) });
       }
       if (p === '/api/me/agent/repair' && req.method === 'POST') {
+        if (rec.loggedOut) { delete rec.loggedOut; saveAgents(); }
         if (inst) await inst.repair(); else startInstance(uid, slot);
         return sendJson(res, 200, { agent: serializeAgent(uid, slot) });
       }
@@ -1199,6 +1247,7 @@ const server = http.createServer(async (req, res) => {
         }
         if (data.v2 && typeof data.v2 === 'object') {
           if (inst) { await inst.stop(); instances.delete(ikey); }
+          if (rec.loggedOut) { delete rec.loggedOut; saveAgents(); }
           fs.mkdirSync(userAgentDir(uid, slot), { recursive: true });
           fs.writeFileSync(path.join(userAgentDir(uid, slot), 'v2.json'), JSON.stringify(data.v2));
           startInstance(uid, slot);

@@ -94,7 +94,7 @@ export class AgentInstance {
       language: s.replyLanguage,
       lowConfidence: !!s.lowConfidenceMode,
     };
-    this.status = 'stopped'; // stopped|starting|awaiting_pairing|connected|error
+    this.status = 'stopped'; // stopped|starting|awaiting_pairing|connected|error|logged_out
     this.number = '';
     this.pairingCode = null;
     this.qrDataUrl = null; // QR image (data URL) — code ke sath dashboard me dikhta hai
@@ -474,6 +474,33 @@ export class AgentInstance {
     this.freshRetries = 0;
     this.reconnectAttempts = 0;
     await this.start();
+  }
+
+  // Dashboard logout: the WhatsApp session ENDS with the web session
+  // (owner's rule). A proper sock.logout() removes the linked device on
+  // the phone; the local auth is then wiped so the session cannot
+  // silently resurrect — not on reconnect, not on a server restart (the
+  // runner persists rec.loggedOut and keeps the instance in this state
+  // until the user re-links: pairing login RELINK, repair or restart).
+  // A failing sock.logout() (WhatsApp unreachable) must never trap the
+  // user: the local wipe still ends the session and logout proceeds.
+  async logoutWhatsApp() {
+    this.stopped = true; // close handler + pending reconnect timers stand down
+    for (const jid of [...this.pending.keys()]) this.cancelPending(jid, 'owner logged out', true);
+    const sock = this.sock;
+    if (sock) {
+      try { if (typeof sock.logout === 'function') await sock.logout(); } catch { /* unreachable WhatsApp — local wipe below still ends it */ }
+      try { sock.ev?.removeAllListeners?.(); sock.end?.(undefined); } catch { /* ignore */ }
+      this.sock = null;
+    }
+    try { fs.rmSync(this.authDir, { recursive: true, force: true }); } catch { /* ignore */ }
+    this.status = 'logged_out';
+    this.number = '';
+    this.pairingCode = null;
+    this.qrDataUrl = null;
+    this.codeRequested = false;
+    this.log('Agent disconnected (logout)');
+    this.pushActivity('Agent disconnected (logout)');
   }
 
   // Pairing dobara chahiye ho to auth saaf karke fresh start (dashboard button)
