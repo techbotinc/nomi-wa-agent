@@ -414,6 +414,29 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
   [data-theme="dark"] .btn.danger{background:var(--card)}
   [data-theme="dark"] .conv,[data-theme="dark"] .conv-detail{border-bottom-color:#232833}
   [data-theme="dark"] .ph{box-shadow:0 30px 60px rgba(0,0,0,.5)}
+
+  /* ---------- legal (Privacy Policy / Terms of Use) ---------- */
+  .legal-row{display:flex;align-items:center;gap:12px;width:100%;background:none;border:0;border-top:1px solid var(--border);padding:13px 2px;cursor:pointer;font:inherit;text-align:left;color:var(--ink)}
+  .legal-row:first-of-type{border-top:0;padding-top:4px}
+  .legal-row .legal-ic{width:38px;height:38px;border-radius:50%;background:var(--green-soft);color:var(--cta);display:flex;align-items:center;justify-content:center;flex:none}
+  .legal-row .legal-ic .material-symbols-outlined{font-size:20px}
+  .legal-row .legal-tx{flex:1;min-width:0}
+  .legal-row .legal-tx b{display:block;font-size:15px;color:var(--ink)}
+  .legal-row .legal-tx span{font-size:12.5px}
+  .legal-row .legal-chev{color:var(--body);flex:none}
+  #legalOverlay{position:fixed;inset:0;z-index:300;background:var(--bg);display:flex;flex-direction:column}
+  .legal-top{display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--headbg);backdrop-filter:blur(20px);box-shadow:0 1px 8px rgba(0,0,0,.05);flex:none}
+  .legal-top h2{font-size:19px;flex:1;min-width:0}
+  .legal-body{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:20px 18px 48px}
+  .legal-inner{max-width:720px;margin:0 auto}
+  .legal-updated{font-size:13px;color:var(--body);margin-bottom:18px}
+  .legal-doc h4{font-size:16.5px;color:var(--ink);margin:22px 0 7px;font-family:"Manrope",system-ui,sans-serif;letter-spacing:-.015em}
+  .legal-doc h4:first-child{margin-top:0}
+  .legal-doc p{font-size:14.5px;line-height:1.65;color:var(--body);margin-bottom:10px}
+  .legal-doc ul{margin:0 0 12px 20px}
+  .legal-doc li{font-size:14.5px;line-height:1.6;color:var(--body);margin-bottom:5px}
+  .legal-doc b{color:var(--ink)}
+  .legal-doc a{font-weight:600}
 </style>
 </head>
 <body>
@@ -622,6 +645,8 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
         <a href="#features">Features</a>
         <a href="#pricing">Pricing</a>
         <a href="#faq">FAQ</a>
+        <a href="#" id="footPrivacyBtn">Privacy Policy</a>
+        <a href="#" id="footTermsBtn">Terms of Use</a>
         <a href="#" id="footLoginBtn">Login</a>
       </nav>
       <p>© 2026 Nomi WA Agent. All rights reserved.</p>
@@ -1083,6 +1108,21 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
         </div>
       </div>
 
+      <div class="card dash">
+        <h3>Legal</h3>
+        <p class="muted" style="margin-bottom:10px">How we handle your data, and the terms you agree to when you use Nomi.</p>
+        <button class="legal-row" id="legalPrivacyBtn" type="button">
+          <span class="legal-ic"><span class="material-symbols-outlined">privacy_tip</span></span>
+          <span class="legal-tx"><b>Privacy Policy</b><span class="muted">What we collect, why, and the controls you have</span></span>
+          <span class="material-symbols-outlined legal-chev">chevron_right</span>
+        </button>
+        <button class="legal-row" id="legalTermsBtn" type="button">
+          <span class="legal-ic"><span class="material-symbols-outlined">gavel</span></span>
+          <span class="legal-tx"><b>Terms of Use</b><span class="muted">The rules for using Nomi WA Agent</span></span>
+          <span class="material-symbols-outlined legal-chev">chevron_right</span>
+        </button>
+      </div>
+
       <div class="card dash hidden" id="adminCard">
         <h3>Admin</h3>
         <div id="adminUnlock" class="hidden">
@@ -1120,6 +1160,126 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
 </div>
 
 <div id="toast"></div>
+
+<!-- ======================= LEGAL READER ======================= -->
+<div id="legalOverlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="legalTitle">
+  <div class="legal-top">
+    <button class="hbtn" id="legalBackBtn" type="button" aria-label="Back" title="Back"><span class="material-symbols-outlined">arrow_back</span></button>
+    <h2 id="legalTitle">Privacy Policy</h2>
+  </div>
+  <div class="legal-body" id="legalBody">
+    <div class="legal-inner">
+      <p class="legal-updated">Last updated: 5 December 2026</p>
+
+      <div class="legal-doc" id="legalDocPrivacy">
+        <p>Nomi WA Agent ("Nomi", "we", "us") is a service that connects to your WhatsApp as a linked device and replies to messages on your behalf using AI. This policy explains, in plain words, what data the service handles, why, and what control you have over it. If anything here is unclear, email us at <a href="mailto:inoxentnomi26@gmail.com">inoxentnomi26@gmail.com</a>.</p>
+
+        <h4>1. Information we collect</h4>
+        <p><b>Account information.</b> Your name, email address and password when you sign up. Your password is never stored in plain text — it is stored only as a salted cryptographic hash (scrypt), so nobody, including us, can read it.</p>
+        <p><b>WhatsApp connection data.</b> To keep your agent connected, the server stores the linked-device session credentials for your WhatsApp number (the same kind of session WhatsApp Web or Desktop keeps), your WhatsApp number, and your pairing status.</p>
+        <p><b>Messages your agent handles.</b> Messages sent to your number that your agent receives, the replies it sends, and the conversation record shown in your dashboard inbox — including contact names and numbers, and any notes, tags, pins or reminders you add to a conversation.</p>
+        <p><b>Your Gemini API key.</b> The agent generates replies with Google Gemini using your own API key. Your key is stored on the server so the agent can call Gemini for you. It is never included in backup exports.</p>
+        <p><b>Your settings and content.</b> Your agent's instructions, FAQs, keyword rules, working hours, reply language, allowed and blocked numbers, and similar settings you save in the dashboard.</p>
+        <p><b>Usage counts.</b> Daily and monthly counts of messages received, replies sent, calls rejected and chats waiting for you. These power your dashboard stats, reports and plan usage.</p>
+        <p><b>Sessions and notifications (optional).</b> When you log in, we record a session with your browser/device type so you can review and revoke sessions. If you turn on push notifications, we store a push subscription for your browser or device so we can notify you about important chats.</p>
+
+        <h4>2. How we use your information</h4>
+        <p>We use this data for one purpose: to run your agent. That means keeping your WhatsApp connected, generating and sending the replies you configured, showing you your inbox, activity and reports, remembering your settings, and keeping your account secure. We do not use your messages or contacts to build profiles, and we do not train AI models on your data.</p>
+
+        <h4>3. AI processing with your own Gemini key</h4>
+        <p>Replies are generated by Google's Gemini models, called with <b>your own</b> Google AI Studio (Gemini) API key. The text your agent needs to answer — and, where relevant, voice-note audio or photo content — is sent to Google's Gemini API for processing, and that processing is governed by Google's own terms and privacy policy. Because the key is yours, your Gemini usage is under your Google account. We cannot control how Google handles data sent to its API; please review Google's terms for the Gemini API.</p>
+
+        <h4>4. Voice notes and photos</h4>
+        <p>When someone sends your number a voice note or a photo, the agent may download the file so it can be transcribed (voice) or described (photo) by Gemini, and so the reply can take it into account. The downloaded media file is <b>deleted from our server immediately after it is processed</b>; any leftover files from an interrupted process are swept automatically within 24 hours. The resulting transcript or description is kept as part of the conversation record in your inbox, like any other message text.</p>
+
+        <h4>5. Where your data is stored</h4>
+        <p>The agent server is hosted on <b>Railway</b> and the website is served through <b>Vercel</b>. Your account, settings, conversations and WhatsApp session are stored on the server's data storage. Account emails (such as password-reset and email-verification links) are sent through Resend when email delivery is configured on the deployment; if it is not yet configured, those emails are held in a private outbox on the server instead of being delivered. These providers process data only to provide their hosting and delivery services.</p>
+
+        <h4>6. What we never do</h4>
+        <ul>
+          <li>We never sell your personal data, your messages or your contacts.</li>
+          <li>We never share your data with advertisers or data brokers.</li>
+          <li>We do not run advertising networks or third-party analytics trackers in this product.</li>
+          <li>We never read your conversations for any purpose other than running and supporting your agent.</li>
+        </ul>
+
+        <h4>7. Your controls</h4>
+        <ul>
+          <li><b>Pause or resume</b> your agent at any time; while paused it sends nothing.</li>
+          <li><b>Take over any chat</b> by replying yourself — the agent stays silent for that conversation once you reply.</li>
+          <li><b>Delete your agent</b> from the dashboard: this disconnects your WhatsApp and removes the agent, its session and its stored conversations.</li>
+          <li><b>Export a backup</b> of your settings, conversations and stats at any time (your API key is never included).</li>
+          <li><b>Revoke sessions</b> and log out everywhere from the dashboard.</li>
+          <li><b>Delete your account entirely</b> — email us at <a href="mailto:inoxentnomi26@gmail.com">inoxentnomi26@gmail.com</a> and we will remove your account and its stored data.</li>
+        </ul>
+
+        <h4>8. Security</h4>
+        <p>Passwords are stored as salted scrypt hashes, login tokens are signed and expire, login and password-reset attempts are rate-limited, and connections to the service use encrypted HTTPS. Your WhatsApp session credentials are stored on the server because the agent cannot stay connected without them — treat your account password carefully and use a strong, unique one. No system is perfectly secure, but we work to protect your data with reasonable technical measures.</p>
+
+        <h4>9. Children</h4>
+        <p>Nomi WA Agent is not intended for children. You must be at least the minimum age required to use WhatsApp in your country to use this service.</p>
+
+        <h4>10. Changes to this policy</h4>
+        <p>We may update this policy as the product changes. The "Last updated" date at the top will change, and significant changes will be announced in the dashboard. Continuing to use the service after an update means you accept the updated policy.</p>
+
+        <h4>11. Contact us</h4>
+        <p>Questions about your privacy or your data: <a href="mailto:inoxentnomi26@gmail.com">inoxentnomi26@gmail.com</a>.</p>
+      </div>
+
+      <div class="legal-doc hidden" id="legalDocTerms">
+        <p>These terms are the agreement between you and Nomi WA Agent ("Nomi", "we", "us") for using the service. By creating an account or using Nomi, you agree to them. We have written them in plain words on purpose.</p>
+
+        <h4>1. The service</h4>
+        <p>Nomi WA Agent connects to your WhatsApp number as a linked device and automatically replies to messages on your behalf, using AI (Google Gemini, through your own API key), your instructions, your FAQs and your keyword rules. You choose who it may reply to, when it works, and how long it waits before replying — and you can pause it or take over any conversation at any time.</p>
+
+        <h4>2. Your account</h4>
+        <ul>
+          <li>Give accurate information when you sign up, and keep your password secret — you are responsible for activity under your account.</li>
+          <li>You must be at least the minimum age required to use WhatsApp in your country.</li>
+          <li>Tell us promptly if you believe your account has been accessed by someone else.</li>
+        </ul>
+
+        <h4>3. You are responsible for your agent</h4>
+        <p>Your agent speaks in your name. You are responsible for the instructions you give it, the numbers you allow it to reply to, and the replies it sends. Make sure you have the right to automate the WhatsApp number you connect, and that using an automated agent for your conversations complies with the laws and expectations that apply to you and your contacts. Review important conversations yourself — especially anything involving money, health, legal matters or commitments.</p>
+
+        <h4>4. Acceptable use</h4>
+        <p>You agree not to use Nomi to:</p>
+        <ul>
+          <li>Send spam or unsolicited bulk messages.</li>
+          <li>Harass, threaten, defraud or deceive anyone, or impersonate another person or business.</li>
+          <li>Send illegal or harmful content, or use the service for any unlawful purpose.</li>
+          <li>Break, overload or probe the security of the service, or use another person's account or API key.</li>
+        </ul>
+        <p>We may suspend or close accounts that break these rules.</p>
+
+        <h4>5. WhatsApp disclaimer — please read this</h4>
+        <p>Nomi connects to WhatsApp through an <b>unofficial</b> linked-device protocol (open-source, WhatsApp Web–style technology). Nomi is <b>not affiliated with, endorsed by, or sponsored by WhatsApp LLC or Meta Platforms, Inc.</b>, and WhatsApp™ is a trademark of its owner. Because the connection is unofficial, <b>WhatsApp may disconnect, restrict or ban numbers that use tools like this</b>, at any time and without notice. By connecting your number, you accept this risk. We are not responsible for any restriction or ban WhatsApp applies to your number.</p>
+
+        <h4>6. AI replies can be wrong</h4>
+        <p>Replies are generated by an AI model. They can be inaccurate, incomplete or inappropriate, and the agent can misunderstand messages, voice notes and photos. Nomi is a helper, not a professional adviser — do not rely on it for medical, legal, financial or safety-critical advice. You remain responsible for what your agent says and does.</p>
+
+        <h4>7. Plans and limits</h4>
+        <p>The service currently offers a free plan with a limit of <b>150 messages per month</b>, as shown in your dashboard. Features, limits and plans may change over time, and a paid plan may be offered in the future. We will not charge you for anything without telling you first and getting your agreement.</p>
+
+        <h4>8. Availability</h4>
+        <p>The service is provided "as is" and "as available", without a guarantee of uptime or uninterrupted operation. Nomi depends on third parties — WhatsApp, Google Gemini and our hosting providers — and outages or changes on their side can affect your agent. We may maintain, change, suspend or discontinue features, and we will try to announce significant changes in the dashboard.</p>
+
+        <h4>9. Liability</h4>
+        <p>To the maximum extent permitted by law, we are not liable for indirect or consequential losses arising from your use of Nomi — including missed or delayed messages, replies your agent sent, decisions made based on AI output, or any restriction or ban applied to your WhatsApp number. Nothing in these terms removes liability that cannot legally be removed.</p>
+
+        <h4>10. Ending your use</h4>
+        <p>You can stop at any time: pause or delete your agent in the dashboard, and email us at <a href="mailto:inoxentnomi26@gmail.com">inoxentnomi26@gmail.com</a> if you want your account deleted. We may suspend or terminate accounts that violate these terms or put the service or other users at risk.</p>
+
+        <h4>11. Changes to these terms</h4>
+        <p>We may update these terms as the product changes. The "Last updated" date at the top will change, and significant changes will be announced in the dashboard. If you keep using Nomi after an update, you accept the updated terms.</p>
+
+        <h4>12. The plain-words version</h4>
+        <p>These terms are governed by the laws of Pakistan. If any part of them is found unenforceable, the rest still applies. If anything here is ever unclear, the plain, ordinary meaning of the words is what we intend — no hidden traps. Questions: <a href="mailto:inoxentnomi26@gmail.com">inoxentnomi26@gmail.com</a>.</p>
+      </div>
+
+    </div>
+  </div>
+</div>
 
 <script src="config.js"></script>
 <script>
@@ -2609,7 +2769,7 @@ document.querySelectorAll('.faq-q').forEach(function (btn) {
     'Messages for you': 'inbox', 'Contacts': 'inbox',
     'Who can the agent reply to?': 'agent', 'Test your agent': 'agent', 'Working hours': 'agent', 'Reply language': 'agent', 'Instructions': 'agent', 'Keyword rules': 'agent', 'FAQs & greeting': 'agent',
     'Live activity': 'activity', 'Live logs': 'activity',
-    'Account': 'settings', 'Settings': 'settings', 'Danger zone': 'settings', 'Plan & usage': 'settings', 'Sessions': 'settings', 'Backup': 'settings', 'Admin': 'settings'
+    'Account': 'settings', 'Settings': 'settings', 'Danger zone': 'settings', 'Plan & usage': 'settings', 'Sessions': 'settings', 'Backup': 'settings', 'Admin': 'settings', 'Legal': 'settings'
   };
   /* per-tab title rows (mock screens 02/03) — home keeps the mock 01 layout (no title row) */
   var TITLES = {
@@ -2683,6 +2843,39 @@ document.querySelectorAll('.faq-q').forEach(function (btn) {
   }
   window.__setDashTab = setTab;
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
+})();
+</script>
+
+<script>
+// ---------- Legal reader (Privacy Policy / Terms of Use) ----------
+(function () {
+  var overlay = document.getElementById('legalOverlay');
+  if (!overlay) return;
+  var body = document.getElementById('legalBody');
+  function openLegal(which) {
+    var isPrivacy = which !== 'terms';
+    document.getElementById('legalTitle').textContent = isPrivacy ? 'Privacy Policy' : 'Terms of Use';
+    document.getElementById('legalDocPrivacy').classList.toggle('hidden', !isPrivacy);
+    document.getElementById('legalDocTerms').classList.toggle('hidden', isPrivacy);
+    overlay.classList.remove('hidden');
+    if (body) body.scrollTop = 0;
+    document.body.style.overflow = 'hidden';
+  }
+  function closeLegal() {
+    overlay.classList.add('hidden');
+    document.body.style.overflow = '';
+  }
+  window.openLegal = openLegal;
+  window.closeLegal = closeLegal;
+  [['legalPrivacyBtn', 'privacy'], ['footPrivacyBtn', 'privacy'], ['legalTermsBtn', 'terms'], ['footTermsBtn', 'terms']].forEach(function (pair) {
+    var el = document.getElementById(pair[0]);
+    if (el) el.addEventListener('click', function (e) { e.preventDefault(); openLegal(pair[1]); });
+  });
+  var back = document.getElementById('legalBackBtn');
+  if (back) back.addEventListener('click', closeLegal);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !overlay.classList.contains('hidden')) closeLegal();
+  });
 })();
 </script>
 </body>
