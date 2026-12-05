@@ -163,6 +163,52 @@ function publicUser(user) {
   return { name: user.name, email: user.email, isAdmin: isAdmin(user), emailVerified: !!user.emailVerified, referralCode: referralCodeOf(user) };
 }
 
+// ---------- plans & credits ----------
+// One credit = one automated reply sent by a user's agent (AI, FAQ or
+// keyword-rule reply), shared across both of the user's agent slots.
+// New users get a free subscription: 150 credits for 30 days. While the
+// launch promo runs, (re)subscribing costs nothing. A referral pays the
+// referrer +50 credits when the referred account signs up. At a zero
+// balance the owner can watch a (test) ad for +5 credits, at most 3 times
+// in any rolling 7-day window.
+const PLAN_ALLOTMENT = 150;
+const SUB_MS = 30 * 864e5;
+const REFERRAL_BONUS = 50;
+const AD_GRANT_CREDITS = 5;
+const AD_MAX_PER_WEEK = 3;
+const WEEK_MS = 7 * 864e5;
+function ensurePlan(user) {
+  if (!user.plan || typeof user.plan !== 'object' || typeof user.plan.credits !== 'number') {
+    const now = Date.now();
+    user.plan = { credits: PLAN_ALLOTMENT, subStartedAt: now, subExpiresAt: now + SUB_MS, adGrants: [], referralCreditsEarned: 0 };
+    saveUsers();
+  }
+  if (!Array.isArray(user.plan.adGrants)) user.plan.adGrants = [];
+  return user.plan;
+}
+function adsUsedThisWeek(plan) {
+  const cutoff = Date.now() - WEEK_MS;
+  plan.adGrants = plan.adGrants.filter((t) => typeof t === 'number' && t > cutoff);
+  return plan.adGrants.length;
+}
+function planResponse(user) {
+  const plan = ensurePlan(user);
+  return {
+    plan: 'Free',
+    credits: plan.credits,
+    subActive: plan.subExpiresAt > Date.now(),
+    subStartedAt: plan.subStartedAt,
+    subExpiresAt: plan.subExpiresAt,
+    monthlyAllotment: PLAN_ALLOTMENT,
+    adsUsedThisWeek: adsUsedThisWeek(plan),
+    adsMaxPerWeek: AD_MAX_PER_WEEK,
+    referralCount: users.filter((x) => x.referredBy && x.referredBy === user.referralCode).length,
+    referralCode: referralCodeOf(user),
+    referralLink: `${baseUrl()}/?ref=${referralCodeOf(user)}`,
+    referralCreditsEarned: plan.referralCreditsEarned || 0,
+  };
+}
+
 // ---------- rate limiting (in memory) ----------
 // Login failures are keyed by email+IP: keying by email alone let anyone
 // lock a victim out of their own account by failing logins as them.
@@ -301,6 +347,20 @@ function startInstance(userId, slot = 1) {
     const u = users.find((x) => x.id === userId);
     if (u) sendPush(u, 'Nomi WA Agent', 'A conversation was marked important and needs your attention.');
   };
+  // Credit system: the gate is consulted before every automated reply and
+  // the charge lands right after a successful send. The balance lives on
+  // the user record, so both agent slots share one wallet.
+  inst.creditGate = () => {
+    const u = users.find((x) => x.id === userId);
+    return !!u && ensurePlan(u).credits > 0;
+  };
+  inst.creditCharge = () => {
+    const u = users.find((x) => x.id === userId);
+    if (!u) return;
+    const plan = ensurePlan(u);
+    plan.credits = Math.max(0, plan.credits - 1);
+    saveUsers();
+  };
   instances.set(key, inst);
   inst.start().catch((e) => inst.log('Start error:', e.message));
   return inst;
@@ -400,6 +460,21 @@ const server = http.createServer(async (req, res) => {
       user.referralCode = user.id.replace(/-/g, '').slice(0, 8).toUpperCase();
       if (ref && users.some((u) => u.referralCode === String(ref).trim().toUpperCase())) user.referredBy = String(ref).trim().toUpperCase();
       users.push(user);
+      // Free subscription starts at signup: 150 credits for 30 days.
+      ensurePlan(user);
+      // Referral bonus: the referrer earns +50 credits, once, at the moment
+      // the referred account is created. referredBy can only name an
+      // already-existing user (checked above), so self-referral cannot
+      // occur; the id check is belt-and-braces.
+      if (user.referredBy) {
+        const referrer = users.find((u) => u.referralCode === user.referredBy);
+        if (referrer && referrer.id !== user.id) {
+          const rp = ensurePlan(referrer);
+          rp.credits += REFERRAL_BONUS;
+          rp.referralCreditsEarned = (rp.referralCreditsEarned || 0) + REFERRAL_BONUS;
+          saveUsers();
+        }
+      }
       const vToken = makeActionToken(user, 'verify');
       const sid = createSession(user, req);
       saveUsers();
@@ -504,13 +579,45 @@ const server = http.createServer(async (req, res) => {
         usage.received += part.received; usage.replies += part.replies;
       }
       return sendJson(res, 200, {
-        plan: 'Free',
+        ...planResponse(u),
         trialEndsAt: (u.createdAt || Date.now()) + 30 * 864e5,
         usageThisMonth: usage,
-        limits: { messages: 150 },
-        referralCount: users.filter((x) => x.referredBy && x.referredBy === u.referralCode).length,
-        referralCode: referralCodeOf(u),
+        limits: { messages: PLAN_ALLOTMENT },
       });
+    }
+    if (p === '/api/me/plan/subscribe' && req.method === 'POST') {
+      const auth = authOf(req);
+      if (!auth) return sendJson(res, 401, { error: 'Login required' });
+      const u = auth.user;
+      const plan = ensurePlan(u);
+      // No double grants: an active subscription that still has credits
+      // cannot be renewed early — subscribing only makes sense once the
+      // subscription has expired or the balance has run out.
+      if (plan.subExpiresAt > Date.now() && plan.credits > 0)
+        return sendJson(res, 200, { ...planResponse(u), message: 'Your free subscription is already active — you do not need to subscribe again yet.' });
+      const now = Date.now();
+      plan.credits = PLAN_ALLOTMENT; // fresh allotment, not added on top
+      plan.subStartedAt = now;
+      plan.subExpiresAt = now + SUB_MS;
+      saveUsers();
+      return sendJson(res, 200, { ...planResponse(u), message: 'Free subscription started — 150 credits are yours for the next month.' });
+    }
+    if (p === '/api/me/plan/ad-reward' && req.method === 'POST') {
+      const auth = authOf(req);
+      if (!auth) return sendJson(res, 401, { error: 'Login required' });
+      const u = auth.user;
+      const plan = ensurePlan(u);
+      const used = adsUsedThisWeek(plan);
+      if (plan.credits > 0)
+        return sendJson(res, 400, { error: 'You still have credits left — ads unlock when your balance reaches 0.' });
+      if (used >= AD_MAX_PER_WEEK) {
+        const nextAvailableAt = Math.min(...plan.adGrants) + WEEK_MS;
+        return sendJson(res, 400, { error: `You have used all ${AD_MAX_PER_WEEK} ad refills for this week. The next one unlocks on ${new Date(nextAvailableAt).toLocaleDateString()}.`, nextAvailableAt });
+      }
+      plan.credits += AD_GRANT_CREDITS;
+      plan.adGrants.push(Date.now());
+      saveUsers();
+      return sendJson(res, 200, { ...planResponse(u), message: `+${AD_GRANT_CREDITS} credits added — thank you for watching.` });
     }
     if (p === '/api/announcements' && req.method === 'GET') {
       const auth = authOf(req);

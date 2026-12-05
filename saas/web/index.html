@@ -437,6 +437,15 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
   .legal-doc li{font-size:14.5px;line-height:1.6;color:var(--body);margin-bottom:5px}
   .legal-doc b{color:var(--ink)}
   .legal-doc a{font-weight:600}
+  /* credits: zero-balance banner + test ad modal */
+  #creditBanner{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+  #adOverlay{position:fixed;inset:0;z-index:320;background:rgba(8,10,14,.74);display:flex;align-items:center;justify-content:center;padding:18px}
+  .ad-card{background:var(--card);border-radius:18px;max-width:420px;width:100%;text-align:center;padding:26px 22px;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+  .ad-kicker{font-size:12px;letter-spacing:2.5px;font-weight:800;color:var(--cta)}
+  .ad-big{font-size:46px;font-weight:900;color:var(--ink);margin:8px 0 2px;letter-spacing:.5px}
+  .ad-slot{border:2px dashed var(--border);border-radius:14px;padding:28px 14px;margin:16px 0 6px}
+  .ad-slot b{font-size:21px;color:var(--ink);display:block}
+  .ad-slot span{font-size:13px;color:var(--body)}
 </style>
 </head>
 <body>
@@ -1075,10 +1084,10 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
         </form>
       </div>
 
-      <div class="card dash">
+      <div class="card dash" id="planCard">
         <h3>Plan &amp; usage</h3>
         <div id="planBody"><p class="muted">Loading…</p></div>
-        <label for="refLink">Your referral link<span class="hint">Share it — every signup through your link counts as your referral</span></label>
+        <label for="refLink">Your referral link<span class="hint">Share it — you earn +50 credits for every friend who joins through your link</span></label>
         <div class="inline-row" style="margin-top:0">
           <input type="text" id="refLink" class="grow" readonly>
           <button class="btn small secondary" id="refCopyBtn" type="button">Copy</button>
@@ -1160,6 +1169,24 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
 </div>
 
 <div id="toast"></div>
+
+<!-- ======================= TEST AD MODAL ======================= -->
+<div id="adOverlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="adTitle">
+  <div class="ad-card">
+    <div class="ad-kicker">ADVERTISEMENT</div>
+    <div class="ad-big" id="adTitle">TEST AD</div>
+    <div class="ad-slot">
+      <b>Your Ad Here</b>
+      <span>This is a test placement — no real ad is being shown.</span>
+    </div>
+    <div class="meter" style="text-align:left"><i id="adBar" style="width:0%"></i></div>
+    <p class="muted" id="adMsg">Your reward will be ready in 5 seconds…</p>
+    <div class="btn-row" style="justify-content:center;margin-top:12px">
+      <button class="btn" id="adClaimBtn" type="button" disabled>Claim +5 credits</button>
+      <button class="btn secondary" id="adCloseBtn" type="button">Close</button>
+    </div>
+  </div>
+</div>
 
 <!-- ======================= LEGAL READER ======================= -->
 <div id="legalOverlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="legalTitle">
@@ -2399,19 +2426,121 @@ $('reportToggle').addEventListener('click', () => {
 });
 
 /* ---------------- v3: plan, referrals, push, install ---------------- */
+let planState = null;
 async function loadPlan() {
   try {
     const d = await api('/api/me/plan');
-    const used = ((d.usageThisMonth || {}).received || 0) + ((d.usageThisMonth || {}).replies || 0);
-    const limit = (d.limits && d.limits.messages) || 150;
-    const pct = Math.min(100, Math.round((used / limit) * 100));
+    planState = d;
+    const credits = typeof d.credits === 'number' ? d.credits : 0;
+    const allot = d.monthlyAllotment || (d.limits && d.limits.messages) || 150;
+    const pct = Math.max(0, Math.min(100, Math.round((credits / allot) * 100)));
+    const expTxt = d.subExpiresAt ? new Date(d.subExpiresAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    const statusLine = d.subActive
+      ? 'Free subscription — active until ' + expTxt
+      : 'Free subscription — expired' + (expTxt ? ' on ' + expTxt : '');
+    const adsUsed = d.adsUsedThisWeek || 0, adsMax = d.adsMaxPerWeek || 3;
+    const canSubscribe = !d.subActive || credits <= 0;
+    const canAd = credits <= 0 && adsUsed < adsMax;
     $('planBody').innerHTML =
-      '<div class="kv"><div class="g"><b>Free plan</b></div><span class="rtag g">' + (d.referralCount || 0) + ' referrals</span></div>' +
+      '<div class="kv"><div class="g"><b>Free plan</b><span class="muted">Free for now — no payment needed</span></div><span class="rtag g">' + (d.referralCount || 0) + ' referrals</span></div>' +
+      '<div style="display:flex;align-items:baseline;gap:8px;margin-top:12px"><span style="font-size:34px;font-weight:800;color:var(--ink);line-height:1">' + credits + '</span><span class="muted">credits left · 1 credit = 1 agent reply</span></div>' +
       '<div class="meter"><i style="width:' + pct + '%"></i></div>' +
-      '<p class="muted">' + used + ' of ' + limit + ' messages used this month</p>';
-    $('refLink').value = location.origin + '/?ref=' + (d.referralCode || '');
+      '<p class="muted">' + esc(statusLine) + '</p>' +
+      '<div class="btn-row">' +
+        (canSubscribe ? '<button class="btn small" id="subscribeBtn" type="button">Subscribe free — 1 month · 150 credits</button>' : '') +
+        '<button class="btn small secondary" id="watchAdBtn" type="button"' + (canAd ? '' : ' disabled') + '>Watch ad · +5 credits (' + adsUsed + '/' + adsMax + ' this week)</button>' +
+      '</div>' +
+      (credits > 0
+        ? '<p class="muted">Ads unlock when your balance reaches 0.</p>'
+        : (adsUsed >= adsMax ? '<p class="muted">Weekly ad limit reached — subscribe free above to refill instantly.</p>' : '')) +
+      '<div class="kv" style="margin-top:6px"><div class="g"><b>Refer &amp; earn</b><span class="muted">+50 credits for every friend who joins · your code: <b>' + esc(d.referralCode || '') + '</b></span></div><span class="rtag g">+' + (d.referralCreditsEarned || 0) + ' earned</span></div>';
+    $('refLink').value = (d.referralLink && d.referralLink.startsWith('http')) ? d.referralLink : (location.origin + '/?ref=' + (d.referralCode || ''));
+    const sb = $('subscribeBtn');
+    if (sb) sb.addEventListener('click', subscribePlan);
+    const wb = $('watchAdBtn');
+    if (wb) wb.addEventListener('click', openAdModal);
+    renderCreditBanner(d);
   } catch { /* ignore */ }
 }
+async function subscribePlan() {
+  try {
+    const d = await api('/api/me/plan/subscribe', { method: 'POST', body: '{}' });
+    toast(d.message || 'Free subscription started');
+    await loadPlan();
+  } catch (err) { toast(err.message, true); }
+}
+/* Zero-balance banner on the Home tab (dismissible for this session). */
+function renderCreditBanner(d) {
+  const show = (typeof d.credits === 'number' && d.credits <= 0) && sessionStorage.getItem('nomi_credit_banner_off') !== '1';
+  let banner = document.getElementById('creditBanner');
+  if (!show) { if (banner) banner.classList.add('hidden'); return; }
+  const home = document.getElementById('tab-home');
+  if (!home) return;
+  if (!banner) {
+    banner = document.createElement('div');
+    banner.id = 'creditBanner';
+    banner.className = 'note';
+    banner.style.marginTop = '0';
+    banner.innerHTML = '<div style="flex:1"><b>Your AI credits are finished</b> — your agent has stopped replying.</div>' +
+      '<button class="btn small" id="creditBannerBtn" type="button">Get credits</button>' +
+      '<span id="creditBannerX" style="cursor:pointer;font-weight:800;padding:2px 6px" title="Dismiss">✕</span>';
+    home.insertBefore(banner, home.firstChild);
+    banner.querySelector('#creditBannerBtn').addEventListener('click', () => {
+      if (window.__setDashTab) window.__setDashTab('settings');
+      setTimeout(() => { const c = document.getElementById('planCard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80);
+    });
+    banner.querySelector('#creditBannerX').addEventListener('click', () => {
+      try { sessionStorage.setItem('nomi_credit_banner_off', '1'); } catch { /* ignore */ }
+      banner.classList.add('hidden');
+    });
+  }
+  banner.classList.remove('hidden');
+}
+/* Test interstitial ad: 5-second countdown, then claim via the API. */
+let adTimer = null;
+function openAdModal() {
+  const ov = $('adOverlay');
+  if (!ov) return;
+  ov.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+  const bar = $('adBar'), msg = $('adMsg'), claim = $('adClaimBtn');
+  claim.disabled = true;
+  claim.textContent = 'Claim +5 credits';
+  msg.textContent = 'Your reward will be ready in 5 seconds…';
+  bar.style.transition = 'none';
+  bar.style.width = '0%';
+  const t0 = Date.now();
+  if (adTimer) clearInterval(adTimer);
+  requestAnimationFrame(() => { bar.style.transition = 'width 5s linear'; bar.style.width = '100%'; });
+  adTimer = setInterval(() => {
+    const left = Math.ceil((5000 - (Date.now() - t0)) / 1000);
+    if (left > 0) { msg.textContent = 'Your reward will be ready in ' + left + ' second' + (left === 1 ? '' : 's') + '…'; return; }
+    clearInterval(adTimer); adTimer = null;
+    msg.textContent = 'Thanks for watching — claim your credits.';
+    claim.disabled = false;
+  }, 200);
+}
+function closeAdModal() {
+  const ov = $('adOverlay');
+  if (ov) ov.classList.add('hidden');
+  document.body.style.overflow = '';
+  if (adTimer) { clearInterval(adTimer); adTimer = null; }
+}
+async function claimAdReward() {
+  const claim = $('adClaimBtn'), msg = $('adMsg');
+  claim.disabled = true;
+  try {
+    const d = await api('/api/me/plan/ad-reward', { method: 'POST', body: '{}' });
+    toast(d.message || '+5 credits added');
+    closeAdModal();
+    await loadPlan();
+  } catch (err) {
+    msg.textContent = err.message;
+    claim.disabled = false;
+  }
+}
+$('adClaimBtn').addEventListener('click', claimAdReward);
+$('adCloseBtn').addEventListener('click', closeAdModal);
 $('refCopyBtn').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText($('refLink').value); toast('Referral link copied'); }
   catch { $('refLink').select(); document.execCommand('copy'); toast('Referral link copied'); }

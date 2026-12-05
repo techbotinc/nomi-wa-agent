@@ -126,6 +126,12 @@ export class AgentInstance {
     // Optional callback set by the runner: fired when a conversation is
     // marked important (keyword flag or low-confidence hold) — used for push.
     this.onImportant = null;
+    // Optional callbacks set by the runner (SaaS credit system):
+    // creditGate() returns true when the owner may send another automated
+    // reply; creditCharge() is called after each successful automated reply.
+    // Both stay null outside the SaaS runner (no gating, no charging).
+    this.creditGate = null;
+    this.creditCharge = null;
     this.logger = pino({ level: 'silent' });
   }
 
@@ -578,7 +584,21 @@ export class AgentInstance {
       if (firstContact && this.settings.firstGreetingEnabled && this.settings.firstGreetingText) {
         finalReply = this.settings.firstGreetingText + '\n\n' + reply;
       }
+      // Credit gate: one credit per automated reply (AI / FAQ / keyword
+      // rule — this send is the single choke point for all three). With no
+      // credits left the reply is held: nothing is sent, and the
+      // conversation is flagged so the owner answers it himself.
+      if (typeof this.creditGate === 'function' && !this.creditGate()) {
+        const c = this.v2.convos[jid];
+        if (c) c.needsReply = true;
+        this.bumpDaily('needsReply');
+        this.pushActivity('Reply held — no credits left');
+        this.log(`CREDIT HOLD for ${digits(jid)} — the owner has no credits left`);
+        this.saveV2();
+        return;
+      }
       await this.sock.sendMessage(jid, { text: finalReply });
+      if (typeof this.creditCharge === 'function') { try { this.creditCharge(); } catch { /* charging must never break a sent reply */ } }
       this.counters.repliesSent++;
       this.greeted.add(jid);
       this.v2.greeted = [...this.greeted].slice(-500);
