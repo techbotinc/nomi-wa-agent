@@ -126,6 +126,9 @@ export class AgentInstance {
     // Optional callback set by the runner: fired when a conversation is
     // marked important (keyword flag or low-confidence hold) — used for push.
     this.onImportant = null;
+    // Optional callback set by the runner: fired with the connected number
+    // every time the connection opens — used to backfill user.waNumber.
+    this.onConnected = null;
     // Optional callbacks set by the runner (SaaS credit system):
     // creditGate() returns true when the owner may send another automated
     // reply; creditCharge() is called after each successful automated reply.
@@ -449,6 +452,18 @@ export class AgentInstance {
     this.log(v ? 'Agent PAUSED' : 'Agent RESUMED');
   }
 
+  // "Login with WhatsApp": the returning user's login code is delivered by
+  // their OWN agent, as a message to the owner's own number — on a real
+  // phone it lands in the "Message yourself" chat. (Only a live WhatsApp
+  // can prove that final delivery; the send itself is a plain sendMessage
+  // to the instance's own JID.) Returns false when not connected.
+  async sendSelfLoginCode(text) {
+    if (!this.sock || this.status !== 'connected' || !this.number) return false;
+    await this.sock.sendMessage(`${this.number}@s.whatsapp.net`, { text });
+    this.log('Login code sent to the owner (message to self)');
+    return true;
+  }
+
   async start() {
     this.stopped = false;
     this.status = 'starting';
@@ -663,6 +678,7 @@ export class AgentInstance {
         this.v2.lastConnectedAt = Date.now();
         this.pushActivity('WhatsApp connected');
         this.log(`CONNECTED as ${this.number} | AI mode: ${aiMode(this.cfg)} | allowlist: ${this.settings.allowlist.join(',') || 'open'}`);
+        try { if (typeof this.onConnected === 'function') this.onConnected(this.number); } catch { /* migration hook must never break a connect */ }
       }
       if (connection === 'close') {
         if (this.stopped) return;

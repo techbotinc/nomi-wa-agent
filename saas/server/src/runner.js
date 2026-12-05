@@ -9,6 +9,14 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { setVapidDetails, sendNotification } from 'web-push';
+import makeWASocket, {
+  useMultiFileAuthState,
+  DisconnectReason,
+  fetchLatestBaileysVersion,
+  Browsers,
+} from '@whiskeysockets/baileys';
+import QRCode from 'qrcode';
+import pino from 'pino';
 import { AgentInstance, parseNumberList, normalizeNumber } from './agent.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -160,7 +168,27 @@ function referralCodeOf(user) {
   return user.referralCode;
 }
 function publicUser(user) {
-  return { name: user.name, email: user.email, isAdmin: isAdmin(user), emailVerified: !!user.emailVerified, referralCode: referralCodeOf(user) };
+  return { name: user.name, email: user.email || null, waNumber: user.waNumber || null, isAdmin: isAdmin(user), emailVerified: !!user.emailVerified, referralCode: referralCodeOf(user) };
+}
+function findUserByWa(number) {
+  const n = normalizeNumber(number);
+  if (!n) return null;
+  return users.find((u) => u.waNumber && u.waNumber === n) || null;
+}
+// Referral: when `ref` names an existing user's referral code, record it on
+// the new user and pay the referrer +50 credits — once, at signup. Used by
+// both the email signup and the WhatsApp pairing signup so the rules can
+// never drift apart. referredBy can only name an already-existing user, so
+// self-referral cannot occur; the id check is belt-and-braces.
+function applyReferral(user, ref) {
+  const code = String(ref || '').trim().toUpperCase();
+  if (!code) return;
+  const referrer = users.find((u) => u.referralCode === code);
+  if (!referrer || referrer.id === user.id) return;
+  user.referredBy = code;
+  const rp = ensurePlan(referrer);
+  rp.credits += REFERRAL_BONUS;
+  rp.referralCreditsEarned = (rp.referralCreditsEarned || 0) + REFERRAL_BONUS;
 }
 
 // ---------- plans & credits ----------
@@ -347,6 +375,13 @@ function startInstance(userId, slot = 1) {
     const u = users.find((x) => x.id === userId);
     if (u) sendPush(u, 'Nomi WA Agent', 'A conversation was marked important and needs your attention.');
   };
+  // waNumber backfill: the connected number IS the account identity for
+  // "Login with WhatsApp". Filled in on every connect (which also covers
+  // the boot-time reconnects) whenever it is still empty.
+  inst.onConnected = (num) => {
+    const u = users.find((x) => x.id === userId);
+    if (u && !u.waNumber && num) { u.waNumber = num; saveUsers(); }
+  };
   // Credit system: the gate is consulted before every automated reply and
   // the charge lands right after a successful send. The balance lives on
   // the user record, so both agent slots share one wallet.
@@ -409,6 +444,307 @@ function usageFromDisk(userId, slot) {
   } catch { return { received: 0, replies: 0 }; }
 }
 
+// ---------- Login with WhatsApp (pairing = identity) ----------
+// Linking a WhatsApp number IS the signup/login: completing a pairing
+// requires the physical phone, so the connected number is a proven
+// identity and becomes the account identity (user.waNumber).
+//   POST /api/auth/wa/start — when an account exists for the number AND
+//     its agent is connected, no pairing happens: a 6-digit login code is
+//     sent by the user's OWN agent to the user's own number (mode 'code').
+//     Otherwise a temporary pairing session runs in data/pending/<id>/
+//     (mode 'pair'); on a verified connect its auth is promoted into the
+//     user's agent slot and a normal session token is issued.
+//   Email/password auth remains fully available as the fallback.
+const WA_PAIR_TTL_MS = 10 * 60 * 1000;
+const WA_CODE_TTL_MS = 5 * 60 * 1000;
+const WA_CODE_RESEND_MS = 45 * 1000;
+const WA_CODE_MAX_PER_HOUR = 3;
+const WA_CODE_MAX_ATTEMPTS = 5;
+const PENDING_DIR = path.join(DATA_DIR, 'pending');
+const waPending = new Map(); // id -> pairing session
+const waLogger = pino({ level: 'silent' });
+const digitsOf = (jid = '') => String(jid).split('@')[0].split(':')[0].replace(/\D/g, '');
+const waStartByNumber = new Map();
+const waStartByIp = new Map();
+const waVerifyByIp = new Map();
+const waCodeByIp = new Map();
+
+function closePendingSocket(sess) {
+  try { sess.sock?.ev?.removeAllListeners?.(); sess.sock?.end?.(undefined); } catch { /* ignore */ }
+  sess.sock = null;
+}
+function failPending(sess, msg) {
+  if (sess.state !== 'waiting') return;
+  sess.state = 'error';
+  sess.error = msg;
+  if (sess.timer) { clearTimeout(sess.timer); sess.timer = null; }
+  closePendingSocket(sess);
+  try { fs.rmSync(sess.dir, { recursive: true, force: true }); } catch { /* ignore */ }
+}
+function expirePending(sess) {
+  if (sess.state !== 'waiting') return;
+  sess.state = 'expired';
+  if (sess.timer) { clearTimeout(sess.timer); sess.timer = null; }
+  closePendingSocket(sess);
+  try { fs.rmSync(sess.dir, { recursive: true, force: true }); } catch { /* ignore */ }
+}
+function defaultAgentSettings(number) {
+  // Same defaults as POST /api/me/agent, with the owner's own number as
+  // the pairing number and the (single-entry) allowlist.
+  return {
+    pairingNumber: number,
+    ownerNumber: number,
+    allowlist: [number],
+    agentInstructions: '',
+    geminiModel: 'gemini-3.5-flash-lite',
+    autoReplyDelaySeconds: 120,
+    rejectCalls: true,
+    replyGroups: false,
+    numbersMode: 'specific',
+    replyLanguage: 'english',
+    blockedNumbers: [],
+    workingHoursEnabled: false, workingHoursFrom: '22:00', workingHoursTo: '08:00',
+    profiles: { office: '', personal: '', night: '' },
+    activeProfile: 'office',
+    keywordRules: [],
+    firstGreetingEnabled: false, firstGreetingText: '',
+    faqs: [], lowConfidenceMode: false,
+  };
+}
+// Runs when a pending pairing connection opens with a VERIFIED number:
+// resolve (or create) the account, promote the pending auth into the
+// user's agent slot 1, start the instance and mint a session token.
+async function promotePending(sess) {
+  sess.state = 'connecting'; // status endpoint reports this as 'waiting'
+  const number = sess.number;
+  try {
+    let user = findUserByWa(number);
+    sess.isNew = !user;
+    if (!user) {
+      user = {
+        id: crypto.randomUUID(),
+        name: sess.pushName || number,
+        email: null, salt: null, hash: null,
+        waNumber: number,
+        createdAt: Date.now(),
+        emailVerified: false, tokenVersion: 0, sessions: [], deniedSids: [], pushSubscription: null,
+      };
+      user.referralCode = user.id.replace(/-/g, '').slice(0, 8).toUpperCase();
+      users.push(user);
+      ensurePlan(user); // free subscription: 150 credits for 30 days
+      applyReferral(user, sess.ref);
+    }
+    if (!user.waNumber) user.waNumber = number;
+    sess.userId = user.id;
+
+    // Never two running instances for the same user+slot: stop the
+    // current one before swapping its auth underneath it.
+    const ikey = `${user.id}:1`;
+    const existing = instances.get(ikey);
+    if (existing) { await existing.stop(); instances.delete(ikey); }
+
+    // Promote the pending auth dir over the user's agent auth dir.
+    const userDir = userAgentDir(user.id, 1);
+    const targetAuth = path.join(userDir, 'auth_info');
+    fs.mkdirSync(userDir, { recursive: true });
+    closePendingSocket(sess);
+    try { fs.rmSync(targetAuth, { recursive: true, force: true }); } catch { /* ignore */ }
+    if (fs.existsSync(sess.authDir)) {
+      try { fs.renameSync(sess.authDir, targetAuth); }
+      catch {
+        try { fs.cpSync(sess.authDir, targetAuth, { recursive: true }); fs.rmSync(sess.authDir, { recursive: true, force: true }); } catch { /* ignore */ }
+      }
+    }
+    try { fs.rmSync(sess.dir, { recursive: true, force: true }); } catch { /* ignore */ }
+
+    const rec = getRec(user.id, 1);
+    if (!rec) {
+      setRec(user.id, 1, { settings: defaultAgentSettings(number), secrets: { geminiApiKey: '', openaiApiKey: '' }, createdAt: Date.now() });
+      saveAgents();
+    } else if (rec.settings.pairingNumber !== number) {
+      // The account re-linked with a (new) number — the agent follows it.
+      rec.settings.pairingNumber = number;
+      rec.settings.ownerNumber = number;
+      saveAgents();
+    }
+    const sid = createSession(user, { headers: {} });
+    saveUsers();
+    startInstance(user.id, 1);
+    sess.token = makeToken(user, sid);
+    sess.userPublic = publicUser(user);
+    sess.state = 'connected';
+  } catch (e) {
+    sess.state = 'error';
+    sess.error = 'Something went wrong while finishing your login. Please try again.';
+    closePendingSocket(sess);
+    try { fs.rmSync(sess.dir, { recursive: true, force: true }); } catch { /* ignore */ }
+  }
+}
+// One pending pairing connection. Same connect discipline as AgentInstance:
+// pairing code requested only on the QR event, version fallback, and
+// transient closes (408/428/515…) never kill the session — WhatsApp cycles
+// QRs every couple of minutes while the user reads the steps.
+async function connectPending(sess) {
+  if (sess.state !== 'waiting' || sess.connecting) return;
+  sess.connecting = true;
+  try {
+    fs.mkdirSync(sess.authDir, { recursive: true });
+    const { state: authState, saveCreds } = await useMultiFileAuthState(sess.authDir);
+    sess.authState = authState;
+    let version = [2, 3000, 1056491763];
+    try {
+      const v = await fetchLatestBaileysVersion();
+      if (Array.isArray(v?.version) && v.version.length === 3) version = v.version;
+    } catch { /* fallback version */ }
+    const sock = makeWASocket({
+      version,
+      auth: authState,
+      logger: waLogger,
+      browser: Browsers.ubuntu('Chrome'),
+      printQRInTerminal: false,
+      syncFullHistory: false,
+    });
+    sess.sock = sock;
+    sock.ev.on('creds.update', saveCreds);
+    sock.ev.on('connection.update', async (u) => {
+      const { connection, lastDisconnect, qr } = u;
+      if (qr && !authState.creds.registered) {
+        try { sess.qr = await QRCode.toDataURL(qr, { margin: 1, width: 264 }); } catch { /* ignore */ }
+        if (!sess.codeRequested) {
+          sess.codeRequested = true;
+          try { sess.pairingCode = await sock.requestPairingCode(sess.number); }
+          catch { sess.codeRequested = false; }
+        }
+        if (sess.onFirstCode) { const f = sess.onFirstCode; sess.onFirstCode = null; f(); }
+      }
+      if (connection === 'open') {
+        if (sess.state !== 'waiting') return;
+        const meId = (authState.creds.me && authState.creds.me.id) || sock.user?.id || '';
+        const connected = digitsOf(meId);
+        // The linked number MUST be the number the user asked for —
+        // anything else means the code was used on a different account.
+        if (connected !== sess.number && normalizeNumber(connected) !== sess.number) {
+          failPending(sess, 'The WhatsApp number that connected does not match the number you entered. Please start again and link the same number.');
+          return;
+        }
+        sess.pushName = (authState.creds.me && authState.creds.me.name) || sock.user?.name || '';
+        await promotePending(sess);
+        return;
+      }
+      if (connection === 'close') {
+        if (sess.state !== 'waiting') return;
+        const code = lastDisconnect?.error?.output?.statusCode;
+        const liveRegistered = !!authState.creds.registered;
+        if (!liveRegistered) {
+          if (code === 408 || code === 428 || code === 515 || code === DisconnectReason.connectionLost || code === DisconnectReason.timedOut || code === DisconnectReason.connectionClosed || code === DisconnectReason.restartRequired) {
+            sess.codeRequested = false; // fresh code on the new socket
+            sess.pairingCode = null;
+            setTimeout(() => connectPending(sess).catch(() => {}), 1500);
+            return;
+          }
+          if (code === 401 || code === 403 || code === 500 || code === DisconnectReason.loggedOut || code === DisconnectReason.forbidden || code === DisconnectReason.badSession) {
+            if (sess.freshRetries < 2) {
+              sess.freshRetries++;
+              sess.codeRequested = false;
+              sess.pairingCode = null;
+              try { fs.rmSync(sess.authDir, { recursive: true, force: true }); } catch { /* ignore */ }
+              setTimeout(() => connectPending(sess).catch(() => {}), 2000);
+            } else {
+              failPending(sess, 'Pairing failed repeatedly. Please check the number and try again.');
+            }
+            return;
+          }
+          sess.reconnectAttempts++;
+          if (sess.reconnectAttempts <= 5) setTimeout(() => connectPending(sess).catch(() => {}), Math.min(2000 * sess.reconnectAttempts, 10000));
+          else failPending(sess, 'Pairing got stuck. Please try again.');
+          return;
+        }
+        // Registered but closed before open: right after a successful
+        // pairing WhatsApp closes once with restartRequired — reconnect
+        // and the open event completes the login.
+        if (code === DisconnectReason.loggedOut || code === 401) {
+          failPending(sess, 'This WhatsApp session was logged out. Please try again.');
+          return;
+        }
+        setTimeout(() => connectPending(sess).catch(() => {}), 1500);
+      }
+    });
+  } catch (e) {
+    sess.reconnectAttempts++;
+    if (sess.state === 'waiting' && sess.reconnectAttempts <= 5) setTimeout(() => connectPending(sess).catch(() => {}), 2000);
+    else if (sess.state === 'waiting') failPending(sess, 'Could not start the WhatsApp connection. Please try again.');
+  } finally {
+    sess.connecting = false;
+  }
+}
+function createPending(number, ref) {
+  // One live pairing session per number — a fresh start supersedes it.
+  for (const s of waPending.values()) if (s.number === number && s.state === 'waiting') expirePending(s);
+  const id = crypto.randomBytes(16).toString('hex'); // 128-bit session id
+  const dir = path.join(PENDING_DIR, id);
+  const sess = {
+    id, number, ref: ref || null,
+    createdAt: Date.now(), expiresAt: Date.now() + WA_PAIR_TTL_MS,
+    state: 'waiting', pairingCode: null, qr: null,
+    dir, authDir: path.join(dir, 'auth_info'),
+    sock: null, authState: null, codeRequested: false,
+    freshRetries: 0, reconnectAttempts: 0, connecting: false,
+    pushName: '', userId: null, token: null, userPublic: null, error: null,
+    timer: null, onFirstCode: null,
+  };
+  sess.timer = setTimeout(() => expirePending(sess), WA_PAIR_TTL_MS);
+  if (sess.timer.unref) sess.timer.unref();
+  waPending.set(id, sess);
+  connectPending(sess).catch(() => {});
+  return sess;
+}
+// Sweeper: expire stale waiting sessions (backup to the per-session
+// timer) and forget finished ones after an hour.
+const waSweepTimer = setInterval(() => {
+  const now = Date.now();
+  for (const [id, s] of waPending) {
+    if (s.state === 'waiting' && now > s.expiresAt) expirePending(s);
+    else if (s.state !== 'waiting' && now - s.createdAt > 3600 * 1000) {
+      if (s.timer) clearTimeout(s.timer);
+      waPending.delete(id);
+    }
+  }
+}, 5 * 60 * 1000);
+if (waSweepTimer.unref) waSweepTimer.unref();
+
+// ----- login codes for returning WhatsApp users -----
+// Only the SHA-256 hash is stored. The code itself travels inside
+// WhatsApp, sent by the user's own agent to the user's own number.
+function loginCodeState(user) {
+  if (!user.loginCode || typeof user.loginCode !== 'object') {
+    user.loginCode = { codeHash: '', codeExpiresAt: 0, codeAttempts: 0, codeLastSentAt: 0, codeSends: [] };
+  }
+  if (!Array.isArray(user.loginCode.codeSends)) user.loginCode.codeSends = [];
+  return user.loginCode;
+}
+// Returns 'sent' | 'already' | 'unavailable'.
+async function requestLoginCode(user) {
+  const inst = instances.get(`${user.id}:1`);
+  if (!inst || inst.status !== 'connected') return 'unavailable';
+  const now = Date.now();
+  const lc = loginCodeState(user);
+  lc.codeSends = lc.codeSends.filter((t) => now - t < 3600 * 1000);
+  // A code is already on its way and still valid — the user can use it.
+  if (lc.codeHash && lc.codeExpiresAt > now && now - lc.codeLastSentAt < WA_CODE_RESEND_MS) return 'already';
+  if (now - lc.codeLastSentAt < WA_CODE_RESEND_MS) return 'unavailable'; // resend cooldown
+  if (lc.codeSends.length >= WA_CODE_MAX_PER_HOUR) return 'unavailable'; // hourly cap
+  const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+  lc.codeHash = crypto.createHash('sha256').update(code).digest('hex');
+  lc.codeExpiresAt = now + WA_CODE_TTL_MS;
+  lc.codeAttempts = 0;
+  lc.codeLastSentAt = now;
+  lc.codeSends.push(now);
+  saveUsers();
+  const text = `Nomi WA Agent: Your login code is ${code}. It expires in 5 minutes. Never share it with anyone.`;
+  try { return (await inst.sendSelfLoginCode(text)) ? 'sent' : 'unavailable'; }
+  catch { return 'unavailable'; }
+}
+
 // ---------- http helpers ----------
 function sendJson(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -458,23 +794,12 @@ const server = http.createServer(async (req, res) => {
         emailVerified: false, tokenVersion: 0, sessions: [], deniedSids: [], pushSubscription: null,
       };
       user.referralCode = user.id.replace(/-/g, '').slice(0, 8).toUpperCase();
-      if (ref && users.some((u) => u.referralCode === String(ref).trim().toUpperCase())) user.referredBy = String(ref).trim().toUpperCase();
       users.push(user);
       // Free subscription starts at signup: 150 credits for 30 days.
       ensurePlan(user);
       // Referral bonus: the referrer earns +50 credits, once, at the moment
-      // the referred account is created. referredBy can only name an
-      // already-existing user (checked above), so self-referral cannot
-      // occur; the id check is belt-and-braces.
-      if (user.referredBy) {
-        const referrer = users.find((u) => u.referralCode === user.referredBy);
-        if (referrer && referrer.id !== user.id) {
-          const rp = ensurePlan(referrer);
-          rp.credits += REFERRAL_BONUS;
-          rp.referralCreditsEarned = (rp.referralCreditsEarned || 0) + REFERRAL_BONUS;
-          saveUsers();
-        }
-      }
+      // the referred account is created (shared with WhatsApp signup).
+      applyReferral(user, ref);
       const vToken = makeActionToken(user, 'verify');
       const sid = createSession(user, req);
       saveUsers();
@@ -488,6 +813,10 @@ const server = http.createServer(async (req, res) => {
       const ip = clientIp(req);
       if (loginLimited(em, ip)) return sendJson(res, 429, { error: 'Too many failed login attempts — please try again in 15 minutes' });
       const user = users.find((u) => u.email === em);
+      // Accounts created via WhatsApp pairing have no password at all —
+      // never run them through scrypt (it would throw on the missing salt);
+      // point the user at the right door instead.
+      if (user && !user.hash) return sendJson(res, 401, { error: 'This account uses WhatsApp login — please use "Continue with WhatsApp" to log in' });
       if (!user || !checkPassword(user, String(password || ''))) {
         noteLoginFail(em, ip);
         return sendJson(res, 401, { error: 'Email or password is incorrect' });
@@ -535,6 +864,85 @@ const server = http.createServer(async (req, res) => {
       clearActionToken(user, 'verify');
       saveUsers();
       return sendJson(res, 200, { ok: true });
+    }
+
+    // ----- Login with WhatsApp -----
+    if (p === '/api/auth/wa/start' && req.method === 'POST') {
+      const b = await readBody(req);
+      const number = normalizeNumber(b.number);
+      if (!number || number.length < 7) return sendJson(res, 400, { error: 'Please enter a valid WhatsApp number' });
+      const ip = clientIp(req);
+      if (hitLimit(waStartByNumber, number, 5, 3600 * 1000) || hitLimit(waStartByIp, ip, 30, 3600 * 1000))
+        return sendJson(res, 429, { error: 'Too many login attempts — please try again later' });
+      const user = findUserByWa(number);
+      if (user) {
+        const inst = instances.get(`${user.id}:1`);
+        if (inst && inst.status === 'connected') {
+          // Branch A — known number, agent online: no pairing. The login
+          // code rides the user's own agent to their own phone.
+          const r = await requestLoginCode(user);
+          if (r === 'sent' || r === 'already') return sendJson(res, 200, { mode: 'code', number });
+          // Delivery failed or caps hit — fall through to pairing,
+          // which re-links the number and logs the user in that way.
+        }
+      }
+      // Branch B — new number, or the agent is not connected: pair.
+      const sess = createPending(number, b.ref);
+      // Give the socket a brief moment so the first pairing code / QR can
+      // ride along in this response; the status endpoint supplies updates.
+      await new Promise((resolve) => {
+        if (sess.pairingCode || sess.qr || sess.state !== 'waiting') return resolve();
+        const t = setTimeout(resolve, 5000);
+        sess.onFirstCode = () => { clearTimeout(t); resolve(); };
+      });
+      return sendJson(res, 200, { mode: 'pair', session: sess.id, number, pairingCode: sess.pairingCode, qr: sess.qr });
+    }
+    if (p === '/api/auth/wa/status' && req.method === 'GET') {
+      const sess = waPending.get(String(url.searchParams.get('session') || ''));
+      if (!sess) return sendJson(res, 404, { error: 'This login session was not found — please start again' });
+      if (sess.state === 'waiting' && Date.now() > sess.expiresAt) expirePending(sess);
+      const out = { state: sess.state === 'connecting' ? 'waiting' : sess.state, pairingCode: sess.pairingCode, qr: sess.qr };
+      if (sess.state === 'connected') { out.token = sess.token; out.user = sess.userPublic; out.isNew = !!sess.isNew; }
+      if (sess.state === 'error') out.error = sess.error;
+      return sendJson(res, 200, out);
+    }
+    if (p === '/api/auth/wa/code' && req.method === 'POST') {
+      const b = await readBody(req);
+      const number = normalizeNumber(b.number);
+      // Always the same generic answer — never reveal whether the number
+      // has an account. The code is only actually sent when the account
+      // exists, its agent is connected, and the caps allow it.
+      if (number && !hitLimit(waCodeByIp, clientIp(req), 30, 3600 * 1000)) {
+        const user = findUserByWa(number);
+        if (user) { try { await requestLoginCode(user); } catch { /* best effort */ } }
+      }
+      return sendJson(res, 200, { ok: true });
+    }
+    if (p === '/api/auth/wa/verify' && req.method === 'POST') {
+      const b = await readBody(req);
+      const number = normalizeNumber(b.number);
+      const code = String(b.code || '').replace(/\D/g, '');
+      if (hitLimit(waVerifyByIp, clientIp(req), 30, 3600 * 1000))
+        return sendJson(res, 429, { error: 'Too many attempts — please try again later' });
+      const fail = () => sendJson(res, 401, { error: 'That code is not correct or has expired — please check it and try again' });
+      const user = number ? findUserByWa(number) : null;
+      if (!user) return fail();
+      const lc = loginCodeState(user);
+      if (!lc.codeHash || !lc.codeExpiresAt || lc.codeExpiresAt < Date.now()) { lc.codeHash = ''; saveUsers(); return fail(); }
+      if ((lc.codeAttempts || 0) >= WA_CODE_MAX_ATTEMPTS) { lc.codeHash = ''; saveUsers(); return fail(); }
+      const given = crypto.createHash('sha256').update(code).digest();
+      const stored = Buffer.from(lc.codeHash, 'hex');
+      const match = stored.length === given.length && crypto.timingSafeEqual(stored, given);
+      if (!match) {
+        lc.codeAttempts = (lc.codeAttempts || 0) + 1;
+        if (lc.codeAttempts >= WA_CODE_MAX_ATTEMPTS) lc.codeHash = ''; // code burned after too many misses
+        saveUsers();
+        return fail();
+      }
+      user.loginCode = { codeHash: '', codeExpiresAt: 0, codeAttempts: 0, codeLastSentAt: lc.codeLastSentAt, codeSends: lc.codeSends };
+      const sid = createSession(user, req);
+      saveUsers();
+      return sendJson(res, 200, { token: makeToken(user, sid), user: publicUser(user) });
     }
 
     // ----- account (login required, not agent-specific) -----
@@ -907,6 +1315,10 @@ function sweepDownloads() {
   if (removed) console.log(`Downloads sweep: removed ${removed} stale media file(s)`);
 }
 sweepDownloads();
+// Pending pairing sessions never survive a restart — their sockets are
+// gone, so any leftover temp auth dirs are wiped at boot.
+try { fs.rmSync(PENDING_DIR, { recursive: true, force: true }); } catch { /* ignore */ }
+try { fs.mkdirSync(PENDING_DIR, { recursive: true }); } catch { /* ignore */ }
 
 server.listen(PORT, () => {
   console.log(`Nomi SaaS server running: http://localhost:${PORT} (DATA_DIR: ${DATA_DIR})`);
