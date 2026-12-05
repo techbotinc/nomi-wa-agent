@@ -195,6 +195,11 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
 
   /* ---------- auth ---------- */
   .auth-wrap{max-width:440px;margin:0 auto;padding:44px 16px 60px}
+  .auth-brand{text-align:center;margin-bottom:22px}
+  .auth-brand .brand-tile{width:72px;height:72px;border-radius:20px;background:linear-gradient(145deg,#12A37C,#006C4C);margin:0 auto 14px;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 24px rgba(0,108,76,.28)}
+  .auth-brand .brand-tile svg{width:42px;height:42px;fill:#fff}
+  .auth-brand h1{font-size:26px;font-weight:800;letter-spacing:-.4px}
+  .auth-brand p{color:var(--body);font-size:15px;margin-top:5px}
   .auth-card{background:var(--card);border:0;border-radius:14px;box-shadow:var(--shadow);padding:26px}
   .auth-card h2{font-size:22px;font-weight:700;margin-bottom:4px;letter-spacing:-.015em}
   .auth-switch{margin-top:16px;text-align:center;font-size:14px}
@@ -622,6 +627,12 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
   <div class="auth-wrap">
     <div style="text-align:center;margin-bottom:18px">
       <a href="#" id="authBack" style="font-weight:600">← Back to home</a>
+    </div>
+
+    <div class="auth-brand">
+      <div class="brand-tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16a1.6 1.6 0 0 1 1.6 1.6v10.2a1.6 1.6 0 0 1-1.6 1.6H9.6L5 20.4V4.6A1.6 1.6 0 0 1 6.6 3H4z" transform="translate(-.8 0)"/><path d="M12.9 6.2l-3.4 4.6h2.3l-1.2 3.4 3.6-4.8h-2.4l1.1-3.2z" fill="#006C4C"/></svg></div>
+      <h1>Nomi WA Agent</h1>
+      <p>Your personal WhatsApp AI agent</p>
     </div>
 
     <div class="auth-card" id="loginCard">
