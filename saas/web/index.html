@@ -683,7 +683,7 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
           <span class="material-symbols-outlined">notifications</span>
           <span class="n hidden" id="bellBadge">0</span>
         </button>
-        <button class="dash-ava" id="dashAvatarBtn" type="button" aria-label="Account and settings"><span class="material-symbols-outlined">person</span></button>
+        <button class="hbtn" id="logoutBtnTop" type="button" aria-label="Log out" title="Log out"><span class="material-symbols-outlined">logout</span></button>
       </div>
     </div>
   </div>
@@ -719,7 +719,7 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
         <label for="suDelay">Auto-reply delay (seconds)
           <span class="hint">How long the agent waits for your own reply first — default 120 (2 minutes)</span>
         </label>
-        <input type="number" id="suDelay" value="120" min="0" step="10">
+        <input type="number" id="suDelay" value="120" min="0" step="1">
         <label for="suNumbersMode">Numbers mode
           <span class="hint">Reply only to the allowlist above, or to everyone who messages you</span>
         </label>
@@ -986,10 +986,6 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
             <span class="muted" id="dashUserLine">—</span>
           </div>
         </div>
-        <div class="btn-row">
-          <button class="btn small secondary" id="themeBtn" type="button">Dark mode</button>
-          <button class="btn small secondary" id="logoutBtn" type="button">Logout</button>
-        </div>
       </div>
 
       <div class="card dash">
@@ -1000,7 +996,7 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
           </label>
           <input type="password" id="setKey" autocomplete="off" placeholder="•••••••• (saved)">
           <label for="setDelay">Auto-reply delay (seconds)</label>
-          <input type="number" id="setDelay" min="0" step="10">
+          <input type="number" id="setDelay" min="0" step="1">
           <div class="switch-row">
             <span>Reject calls</span>
             <label class="switch"><input type="checkbox" id="setRejectCalls"><span class="track"></span></label>
@@ -1774,7 +1770,10 @@ $('deleteBtn').addEventListener('click', async () => {
     toast('Agent deleted');
   } catch (err) { toast(err.message, true); }
 });
-$('logoutBtn').addEventListener('click', () => logout(true));
+$('logoutBtnTop').addEventListener('click', () => {
+  if (!confirm('Log out of Nomi WA Agent?')) return;
+  logout(true);
+});
 
 /* ---------------- v2 controls ---------------- */
 async function putSettings(body, okMsg) {
@@ -2470,13 +2469,9 @@ async function switchSlot(n) {
 $('slotSelect').addEventListener('change', () => switchSlot(Number($('slotSelect').value)));
 
 /* ---------------- v3: dark mode ----------------
-   Do toggle hain — header (menu bar) wala icon button aur Settings ke
-   Account card wala button. Dono ek hi applyTheme() se chalte hain taake
-   hamesha sync rahen. */
+   Ek hi toggle hai — header (menu bar) wala icon button. */
 function syncThemeBtn() {
   const dark = document.documentElement.dataset.theme === 'dark';
-  const sb = $('themeBtn');
-  if (sb) sb.textContent = dark ? 'Light mode' : 'Dark mode';
   const ti = $('themeIcon');
   if (ti) ti.textContent = dark ? 'light_mode' : 'dark_mode';
   const hb = $('themeBtnTop');
@@ -2494,7 +2489,6 @@ function applyTheme(dark) {
 function toggleTheme() {
   applyTheme(document.documentElement.dataset.theme !== 'dark');
 }
-$('themeBtn').addEventListener('click', toggleTheme);
 $('themeBtnTop').addEventListener('click', toggleTheme);
 syncThemeBtn();
 
@@ -2606,8 +2600,6 @@ document.querySelectorAll('.faq-q').forEach(function (btn) {
     });
     var bell = document.getElementById('bellBtn');
     if (bell) bell.addEventListener('click', function () { setTab('inbox'); });
-    var avaBtn = document.getElementById('dashAvatarBtn');
-    if (avaBtn) avaBtn.addEventListener('click', function () { setTab('settings'); });
     setTab('home');
     setInterval(syncBadge, 1000);
     syncBadge();
