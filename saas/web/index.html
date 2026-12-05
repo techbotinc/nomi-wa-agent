@@ -204,18 +204,30 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
   .auth-card h2{font-size:22px;font-weight:700;margin-bottom:4px;letter-spacing:-.015em}
   .auth-switch{margin-top:16px;text-align:center;font-size:14px}
 
-  /* ---------- Login with WhatsApp (design/walogin-*.html) ---------- */
+  /* ---------- Login with WhatsApp (design/walogin-simple-*.html) ---------- */
   .btn.outline{background:transparent;color:var(--cta);border:1.5px solid var(--cta);box-shadow:none;display:inline-flex;align-items:center;justify-content:center;gap:9px}
   .btn.outline:hover{background:var(--green-soft)}
   .btn.outline .material-symbols-outlined{font-size:20px}
   .wa-or{display:flex;align-items:center;gap:12px;margin:20px 0;color:var(--body);font-size:13px;font-weight:700}
   .wa-or:before,.wa-or:after{content:'';flex:1;height:1px;background:var(--border)}
-  .wa-note{text-align:center;color:var(--body);font-size:12.5px;margin-top:16px;line-height:1.55}
+  .wa-safe{background:var(--green-soft);border-radius:14px;padding:13px 15px;margin-top:20px;display:flex;gap:10px;align-items:flex-start;text-align:left}
+  .wa-safe .material-symbols-outlined{color:var(--cta);flex:none;margin-top:1px;font-size:20px}
+  .wa-safe p{font-size:13.5px;line-height:1.55}
+  .wa-safe p b{color:var(--ink)}
   .wa-backline{margin-bottom:14px}
   .wa-backline a{font-weight:700;font-size:15px}
   .wa-code-row{display:flex;gap:7px;justify-content:center;align-items:center;margin:20px 0 4px;flex-wrap:wrap}
   .wa-code-box{width:38px;height:48px;border-radius:11px;background:var(--field);display:flex;align-items:center;justify-content:center;font-size:21px;font-weight:800;color:var(--ink)}
   .wa-code-dash{color:var(--body);font-weight:800;font-size:18px}
+  .wa-copyrow{display:flex;justify-content:center;margin-top:14px}
+  .wa-copybtn{display:inline-flex;align-items:center;gap:8px;border:1.5px solid var(--cta);color:var(--cta);background:transparent;font-weight:800;font-size:14.5px;border-radius:99px;padding:10px 20px;cursor:pointer;font-family:inherit}
+  .wa-copybtn:hover{background:var(--green-soft)}
+  .wa-copybtn .material-symbols-outlined{font-size:17px}
+  .wa-ok{display:flex;align-items:center;gap:11px;margin-top:20px;background:var(--green-soft);border-radius:14px;padding:13px 15px;text-align:left}
+  .wa-ok .tick{width:26px;height:26px;border-radius:50%;background:var(--cta);display:flex;align-items:center;justify-content:center;flex:none}
+  .wa-ok .tick .material-symbols-outlined{color:#fff;font-size:16px}
+  .wa-ok p{font-size:14.5px;font-weight:600;line-height:1.5}
+  .wa-ok p span{font-weight:400;color:var(--body)}
   .wa-steps{margin-top:16px}
   .wa-step{display:flex;gap:12px;padding:8px 0;align-items:flex-start}
   .wa-step .n{width:26px;height:26px;border-radius:50%;background:var(--green-soft);color:var(--cta);font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;flex:none;margin-top:1px}
@@ -231,12 +243,6 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
   .wa-spin{width:18px;height:18px;border-radius:50%;border:3px solid var(--green-soft);border-top-color:var(--cta);flex:none;animation:wa-spin 0.9s linear infinite}
   @keyframes wa-spin{to{transform:rotate(360deg)}}
   .wa-err{margin-top:14px;color:var(--danger);font-size:14px;text-align:center;line-height:1.5}
-  .wa-chat{background:var(--green-soft);border-radius:14px;padding:13px 15px;margin-top:16px;display:flex;gap:11px;align-items:flex-start}
-  .wa-chat .av{width:36px;height:36px;border-radius:50%;background:var(--cta);color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;flex:none}
-  .wa-chat p{font-size:13.5px;line-height:1.5}
-  .wa-chat p b{color:var(--ink)}
-  .wa-otp{display:flex;gap:8px;justify-content:center;margin:20px 0 4px}
-  .wa-otp input{width:44px;height:54px;text-align:center;font-size:23px;font-weight:800;padding:0;border-radius:12px}
   .wa-qr{text-align:center;margin:14px 0}
   .wa-qr img{width:264px;max-width:80vw;border:1px solid var(--border);border-radius:14px;background:#fff;padding:8px}
 
@@ -715,18 +721,21 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
     <div class="auth-card" id="waCard">
       <!-- state 1: number entry -->
       <div id="waStepNumber">
-        <h2>Continue with WhatsApp</h2>
-        <p class="muted">Enter the WhatsApp number you want to connect. No email, no password — linking your WhatsApp IS your login.</p>
+        <h2>Login with WhatsApp</h2>
+        <p class="muted">One simple flow for everyone — <b>new or returning</b>. Enter your number, link your WhatsApp, and you are in. No email, no password, no codes.</p>
         <form id="waNumberForm">
           <label for="waNumber">WhatsApp number</label>
           <input type="tel" id="waNumber" required inputmode="tel" autocomplete="tel" placeholder="+92 3XX XXXXXXX">
           <div style="height:16px"></div>
-          <button type="submit" class="btn block" id="waStartBtn">Get pairing code</button>
+          <button type="submit" class="btn block" id="waStartBtn">Continue</button>
         </form>
         <div class="wa-or"><span>OR</span></div>
         <button type="button" class="btn outline block" id="waQrBtn"><span class="material-symbols-outlined">qr_code_2</span>Scan QR code instead</button>
-        <p class="auth-switch">Already have an account? <a href="#" id="waUseEmail">Use email instead</a></p>
-        <p class="wa-note">New here? Your account is created automatically when your WhatsApp connects.</p>
+        <div class="wa-safe">
+          <span class="material-symbols-outlined">verified_user</span>
+          <p><b>Already have an agent running?</b> Logging in only proves this is your number — your agent keeps running exactly as before.</p>
+        </div>
+        <p class="auth-switch">Prefer the old way? <a href="#" id="waUseEmail">Use email instead</a></p>
       </div>
 
       <!-- state 2: pairing (code or QR) -->
@@ -736,6 +745,7 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
         <div id="waPairCodeWrap">
           <p class="muted">Enter this code in WhatsApp on <b id="waPairNumber"></b>:</p>
           <div class="wa-code-row" id="waPairCode"></div>
+          <div class="wa-copyrow"><button type="button" class="wa-copybtn" id="waCopyCodeBtn"><span class="material-symbols-outlined">content_copy</span>Copy code</button></div>
         </div>
         <div id="waPairQrWrap" class="wa-qr hidden">
           <img id="waPairQr" alt="WhatsApp QR code">
@@ -751,33 +761,12 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
           <p><b>Stay safe:</b> only enter this code if YOU opened this page yourself. Never enter a code someone sent you — that is a known scam to hijack WhatsApp accounts.</p>
         </div>
         <div class="wa-wait" id="waPairWait"><div class="wa-spin"></div><span>Waiting for connection…</span></div>
+        <div class="wa-ok hidden" id="waPairOk">
+          <div class="tick"><span class="material-symbols-outlined">check</span></div>
+          <p>Connected — logging you in…<br><span>This temporary link removes itself. Your agent is untouched.</span></p>
+        </div>
         <p class="wa-err hidden" id="waPairErr"></p>
         <p class="auth-switch"><a href="#" id="waPairSwitch">Use QR code instead</a></p>
-      </div>
-
-      <!-- state 3: login code (returning user) -->
-      <div id="waStepCode" class="hidden">
-        <p class="wa-backline"><a href="#" id="waCodeBack">← Back</a></p>
-        <h2>Check your WhatsApp</h2>
-        <p class="muted">We sent a 6-digit login code to <b id="waCodeNumber"></b>. It arrives in your <b>"Message yourself"</b> chat — sent by your own connected agent.</p>
-        <div class="wa-chat">
-          <div class="av">You</div>
-          <p><b>Nomi WA Agent:</b> Your login code is <b>• • • • • •</b>. It expires in 5 minutes. Never share it with anyone.</p>
-        </div>
-        <form id="waCodeForm">
-          <div class="wa-otp" id="waOtp">
-            <input type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="Digit 1">
-            <input type="text" inputmode="numeric" maxlength="1" aria-label="Digit 2">
-            <input type="text" inputmode="numeric" maxlength="1" aria-label="Digit 3">
-            <input type="text" inputmode="numeric" maxlength="1" aria-label="Digit 4">
-            <input type="text" inputmode="numeric" maxlength="1" aria-label="Digit 5">
-            <input type="text" inputmode="numeric" maxlength="1" aria-label="Digit 6">
-          </div>
-          <div style="height:16px"></div>
-          <button type="submit" class="btn block" id="waVerifyBtn">Verify &amp; log in</button>
-        </form>
-        <p class="auth-switch">Didn't get it? <a href="#" id="waResend">Resend code</a> <span id="waResendTimer" class="muted"></span></p>
-        <p class="auth-switch">Agent offline? <a href="#" id="waUseEmail2">Use email instead</a></p>
       </div>
     </div>
 
@@ -956,6 +945,7 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
             <div class="note" style="margin-top:8px;text-align:left"><b>Option 1 — QR scan:</b> open this page on another device, then on your phone go to <b>WhatsApp → Settings → Linked Devices → Link a Device</b> and scan this QR. (The QR must be on a different screen — a phone cannot scan a QR shown on itself.)</div>
           </div>
           <div class="pairing-code" id="pairingCode">--------</div>
+          <div class="wa-copyrow" style="margin:0 0 12px"><button type="button" class="wa-copybtn" id="copyPairingBtn"><span class="material-symbols-outlined">content_copy</span>Copy code</button></div>
           <div class="note" style="margin-top:0"><b>Option 2 — Code:</b> on your phone go to <b>WhatsApp → Settings → Linked Devices → Link a Device → "Link with phone number instead"</b> and enter this code. The code and QR refresh automatically — this page updates itself, no need to reload.</div>
         </div>
 
@@ -1563,17 +1553,17 @@ $('signupForm').addEventListener('submit', async (e) => {
 });
 
 /* ---------------- Login with WhatsApp ----------------
-   Linking the number IS the login: /wa/start either sends a login code
-   (known number, agent connected) or starts a pairing session whose
-   completion creates the account and signs the user in. These calls use
-   a raw fetch — api() would treat a 401 from /wa/verify as an expired
-   session and bounce the user off the card. */
+   Pairing-only login: linking the number IS the login. /wa/start always
+   creates a pairing session; when it connects, the server resolves the
+   account (proof for a running agent / re-link / brand-new account) and
+   the status poll returns a normal session token. There is no code/OTP
+   path. These calls use a raw fetch — api() would treat a 401 as an
+   expired session and bounce the user off the card. */
 let waSessionId = null;
 let waDigits = '';
 let waPoll = null;
 let waPairDisplay = 'code'; // 'code' | 'qr'
-let waResendTimer = null;
-let waResendLeft = 0;
+let waPairCode = ''; // current login pairing code (dash-less), for Copy
 
 async function waApi(path, opts = {}) {
   const res = await fetch(API() + path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } });
@@ -1585,17 +1575,45 @@ function stopWaPoll() { if (waPoll) { clearInterval(waPoll); waPoll = null; } }
 function waShowStep(step) {
   $('waStepNumber').classList.toggle('hidden', step !== 'number');
   $('waStepPair').classList.toggle('hidden', step !== 'pair');
-  $('waStepCode').classList.toggle('hidden', step !== 'code');
 }
 function fmtWaNumber(d) {
   const s = String(d || '');
   return s ? '+' + s : '';
 }
 function renderWaPairCode(code) {
+  waPairCode = code ? String(code).replace(/[^A-Za-z0-9]/g, '').toUpperCase() : '';
   const el = $('waPairCode');
   if (!code) { el.innerHTML = '<span class="muted">Getting your code…</span>'; return; }
-  const chars = String(code).replace(/[^A-Za-z0-9]/g, '').toUpperCase().split('');
+  const chars = waPairCode.split('');
   el.innerHTML = chars.map((c, i) => (i === 4 ? '<span class="wa-code-dash">–</span>' : '') + '<span class="wa-code-box">' + esc(c) + '</span>').join('');
+}
+/* Copy a pairing code (dash-less) to the clipboard, with a textarea
+   fallback for browsers without the async clipboard API. The button
+   label flips to "Copied ✓" for ~2 seconds. Shared by the login
+   pairing screen and the dashboard pairing box. */
+async function copyPairingCode(text, btn) {
+  const clean = String(text || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  if (!clean || /^-+$/.test(String(text || ''))) { toast('No code to copy yet', true); return; }
+  let done = false;
+  try { await navigator.clipboard.writeText(clean); done = true; }
+  catch {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = clean;
+      ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      done = document.execCommand('copy');
+      ta.remove();
+    } catch { done = false; }
+  }
+  if (!done) { toast('Copy failed — please copy the code manually', true); return; }
+  if (btn) {
+    const orig = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = 'Copied ✓';
+    setTimeout(() => { btn.innerHTML = orig; btn.disabled = false; }, 2000);
+  }
 }
 function renderWaPairDisplay() {
   const isQr = waPairDisplay === 'qr';
@@ -1625,7 +1643,11 @@ async function waPollStatus() {
   if (d.qr) $('waPairQr').src = d.qr;
   if (d.state === 'connected' && d.token) {
     waSessionId = null;
-    await waFinishLogin(d, !!d.isNew);
+    stopWaPoll();
+    // The mock's green confirmation, shown briefly before the dashboard.
+    $('waPairWait').classList.add('hidden');
+    $('waPairOk').classList.remove('hidden');
+    setTimeout(() => { waFinishLogin(d, !!d.isNew); }, 900);
   } else if (d.state === 'error') {
     stopWaPoll();
     $('waPairWait').classList.add('hidden');
@@ -1648,18 +1670,11 @@ async function waStart(display) {
       method: 'POST',
       body: JSON.stringify({ number: waDigits, ref: localStorage.getItem('nomi_ref') || undefined }),
     });
-    if (d.mode === 'code') {
-      $('waCodeNumber').textContent = fmtWaNumber(waDigits);
-      waShowStep('code');
-      waStartResendCountdown();
-      const first = $('waOtp').querySelector('input');
-      if (first) first.focus();
-      return;
-    }
     waSessionId = d.session;
     $('waPairNumber').textContent = fmtWaNumber(waDigits);
     $('waPairNumberQr').textContent = fmtWaNumber(waDigits);
     $('waPairErr').classList.add('hidden');
+    $('waPairOk').classList.add('hidden');
     $('waPairWait').classList.remove('hidden');
     renderWaPairCode(d.pairingCode);
     if (d.qr) $('waPairQr').src = d.qr;
@@ -1688,68 +1703,9 @@ $('waPairSwitch').addEventListener('click', (e) => {
   renderWaPairDisplay();
 });
 $('waPairBack').addEventListener('click', (e) => { e.preventDefault(); stopWaPoll(); waShowStep('number'); });
-$('waCodeBack').addEventListener('click', (e) => { e.preventDefault(); waShowStep('number'); });
 $('waUseEmail').addEventListener('click', (e) => { e.preventDefault(); showAuth('login'); });
-$('waUseEmail2').addEventListener('click', (e) => { e.preventDefault(); showAuth('login'); });
-
-/* code step: 6 boxes, auto-advance, paste fills all */
-const waOtpInputs = () => Array.from($('waOtp').querySelectorAll('input'));
-waOtpInputs().forEach((inp, i, arr) => {
-  inp.addEventListener('input', () => {
-    inp.value = inp.value.replace(/\D/g, '').slice(-1);
-    if (inp.value && i < arr.length - 1) arr[i + 1].focus();
-  });
-  inp.addEventListener('keydown', (e) => {
-    if (e.key === 'Backspace' && !inp.value && i > 0) arr[i - 1].focus();
-  });
-  inp.addEventListener('paste', (e) => {
-    e.preventDefault();
-    const text = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '').slice(0, 6);
-    text.split('').forEach((c, j) => { if (arr[j]) arr[j].value = c; });
-    if (text.length) arr[Math.min(text.length, 5)].focus();
-  });
-});
-function waStartResendCountdown() {
-  waResendLeft = 45;
-  const link = $('waResend');
-  const label = $('waResendTimer');
-  link.style.pointerEvents = 'none';
-  link.style.opacity = '.55';
-  label.textContent = '· Resend in 0:45';
-  if (waResendTimer) clearInterval(waResendTimer);
-  waResendTimer = setInterval(() => {
-    waResendLeft--;
-    if (waResendLeft <= 0) {
-      clearInterval(waResendTimer); waResendTimer = null;
-      label.textContent = '';
-      link.style.pointerEvents = '';
-      link.style.opacity = '';
-    } else {
-      label.textContent = '· Resend in 0:' + String(waResendLeft).padStart(2, '0');
-    }
-  }, 1000);
-}
-$('waResend').addEventListener('click', async (e) => {
-  e.preventDefault();
-  if (waResendLeft > 0) return;
-  try {
-    await waApi('/api/auth/wa/code', { method: 'POST', body: JSON.stringify({ number: waDigits }) });
-    toast('If your agent is connected, a new code is on its way to your WhatsApp');
-    waStartResendCountdown();
-  } catch (err) { toast(err.message, true); }
-});
-$('waCodeForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const code = waOtpInputs().map((i) => i.value).join('');
-  if (code.length !== 6) { toast('Please enter the full 6-digit code', true); return; }
-  const btn = $('waVerifyBtn');
-  btn.disabled = true;
-  try {
-    const d = await waApi('/api/auth/wa/verify', { method: 'POST', body: JSON.stringify({ number: waDigits, code }) });
-    await waFinishLogin(d, false);
-  } catch (err) { toast(err.message, true); }
-  btn.disabled = false;
-});
+$('waCopyCodeBtn').addEventListener('click', () => copyPairingCode(waPairCode, $('waCopyCodeBtn')));
+$('copyPairingBtn').addEventListener('click', () => copyPairingCode($('pairingCode').textContent, $('copyPairingBtn')));
 
 /* ---------------- dashboard ---------------- */
 function fmtUptime(s) {

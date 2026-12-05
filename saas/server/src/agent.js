@@ -452,18 +452,6 @@ export class AgentInstance {
     this.log(v ? 'Agent PAUSED' : 'Agent RESUMED');
   }
 
-  // "Login with WhatsApp": the returning user's login code is delivered by
-  // their OWN agent, as a message to the owner's own number — on a real
-  // phone it lands in the "Message yourself" chat. (Only a live WhatsApp
-  // can prove that final delivery; the send itself is a plain sendMessage
-  // to the instance's own JID.) Returns false when not connected.
-  async sendSelfLoginCode(text) {
-    if (!this.sock || this.status !== 'connected' || !this.number) return false;
-    await this.sock.sendMessage(`${this.number}@s.whatsapp.net`, { text });
-    this.log('Login code sent to the owner (message to self)');
-    return true;
-  }
-
   async start() {
     this.stopped = false;
     this.status = 'starting';

@@ -65,9 +65,11 @@ function saveJson(file, obj) {
 const users = loadJson('users.json', []); // {id,name,email,salt,hash,createdAt,...}
 const agents = loadJson('agents.json', {}); // userId -> {primary: rec|null, second: rec|null}; rec = {settings, secrets, createdAt}
 const announcements = loadJson('announcements.json', []); // {id,text,createdAt,active}
+const meta = loadJson('meta.json', {}); // one-time migration flags etc.
 const saveUsers = () => saveJson('users.json', users);
 const saveAgents = () => saveJson('agents.json', agents);
 const saveAnnouncements = () => saveJson('announcements.json', announcements);
+const saveMeta = () => saveJson('meta.json', meta);
 
 // Migration: the v1/v2 agents.json shape was userId -> single record.
 // Wrap it into the v3 slots shape {primary, second}.
@@ -80,6 +82,36 @@ const saveAnnouncements = () => saveJson('announcements.json', announcements);
     }
   }
   if (migrated) { saveAgents(); console.log('agents.json migrated to slots shape'); }
+}
+
+// One-time cutover to pairing-only "Login with WhatsApp" (the self-chat
+// login-code flow was removed in favour of pairing for everyone). Every
+// existing dashboard session is revoked ONCE — except the product
+// owner's — so all other users sign in again through the new pairing
+// flow and get set up on it. Only login sessions are cleared, using the
+// same revocation as "sign out everywhere" (tokenVersion bump + session
+// wipe, so old tokens stop validating immediately). Agents, auth,
+// plans, credits and all other user data are NOT touched. The meta flag
+// makes this run exactly once: sessions created after the cutover
+// survive later restarts.
+{
+  const CUTOVER_OWNER_WA = '923110907679';
+  const CUTOVER_OWNER_EMAIL = 'inoxentnomi62@gmail.com';
+  if (!meta.pairingLoginCutoverV1) {
+    let revoked = 0;
+    for (const u of users) {
+      const isOwner = u.waNumber === CUTOVER_OWNER_WA || String(u.email || '').toLowerCase() === CUTOVER_OWNER_EMAIL;
+      if (isOwner) continue;
+      u.tokenVersion = (u.tokenVersion || 0) + 1;
+      u.sessions = [];
+      u.deniedSids = [];
+      revoked++;
+    }
+    if (revoked) saveUsers();
+    meta.pairingLoginCutoverV1 = Date.now();
+    saveMeta();
+    console.log(`Pairing-login cutover: revoked dashboard sessions for ${revoked} user(s); the owner's sessions were preserved`);
+  }
 }
 
 // ---------- admin ----------
@@ -448,26 +480,21 @@ function usageFromDisk(userId, slot) {
 // Linking a WhatsApp number IS the signup/login: completing a pairing
 // requires the physical phone, so the connected number is a proven
 // identity and becomes the account identity (user.waNumber).
-//   POST /api/auth/wa/start — when an account exists for the number AND
-//     its agent is connected, no pairing happens: a 6-digit login code is
-//     sent by the user's OWN agent to the user's own number (mode 'code').
-//     Otherwise a temporary pairing session runs in data/pending/<id>/
-//     (mode 'pair'); on a verified connect its auth is promoted into the
-//     user's agent slot and a normal session token is issued.
+//   POST /api/auth/wa/start ALWAYS creates a temporary pairing session
+//   in data/pending/<id>/ — there is no code/OTP path. What happens on
+//   a verified connect depends on the account's agent state (see
+//   promotePending): PROOF (agent already connected — token issued, the
+//   temporary link logs itself out, the running agent untouched),
+//   RELINK (agent offline — the paired auth becomes the agent's auth),
+//   or NEW (no account — one is created with the paired auth).
 //   Email/password auth remains fully available as the fallback.
 const WA_PAIR_TTL_MS = 10 * 60 * 1000;
-const WA_CODE_TTL_MS = 5 * 60 * 1000;
-const WA_CODE_RESEND_MS = 45 * 1000;
-const WA_CODE_MAX_PER_HOUR = 3;
-const WA_CODE_MAX_ATTEMPTS = 5;
 const PENDING_DIR = path.join(DATA_DIR, 'pending');
 const waPending = new Map(); // id -> pairing session
 const waLogger = pino({ level: 'silent' });
 const digitsOf = (jid = '') => String(jid).split('@')[0].split(':')[0].replace(/\D/g, '');
 const waStartByNumber = new Map();
 const waStartByIp = new Map();
-const waVerifyByIp = new Map();
-const waCodeByIp = new Map();
 
 function closePendingSocket(sess) {
   try { sess.sock?.ev?.removeAllListeners?.(); sess.sock?.end?.(undefined); } catch { /* ignore */ }
@@ -511,14 +538,50 @@ function defaultAgentSettings(number) {
     faqs: [], lowConfidenceMode: false,
   };
 }
-// Runs when a pending pairing connection opens with a VERIFIED number:
-// resolve (or create) the account, promote the pending auth into the
-// user's agent slot 1, start the instance and mint a session token.
+// Runs when a pending pairing connection opens with a VERIFIED number.
+// Three cases, decided by the resolved user's agent state right now:
+//   PROOF  — the user exists and their slot-1 agent is connected: the
+//            pairing was only proof of number ownership. Mint a token,
+//            then (in the background) log the TEMPORARY socket out and
+//            delete its auth dir, so no stray linked device remains on
+//            the user's phone. The running agent instance and its auth
+//            dir are not stopped, restarted or touched in any way.
+//   RELINK — the user exists but the agent is not connected: promote
+//            the pending auth over the agent's auth dir, restart the
+//            instance, mint a token.
+//   NEW    — no account yet: create it (waNumber identity, referral,
+//            free plan), create the agent with the paired auth, mint a
+//            token.
 async function promotePending(sess) {
   sess.state = 'connecting'; // status endpoint reports this as 'waiting'
   const number = sess.number;
   try {
     let user = findUserByWa(number);
+    if (user) {
+      const inst = instances.get(`${user.id}:1`);
+      if (inst && inst.status === 'connected') {
+        // ----- PROOF: hands off the running agent -----
+        sess.isNew = false;
+        sess.userId = user.id;
+        const sid = createSession(user, { headers: {} });
+        saveUsers();
+        sess.token = makeToken(user, sid);
+        sess.userPublic = publicUser(user);
+        sess.state = 'connected';
+        // Background cleanup of the temporary link: logout removes the
+        // linked device from the phone; then the temp auth dir goes.
+        // The session is already 'connected', so the pairing socket's
+        // own close handler ignores anything the logout triggers.
+        const tmpSock = sess.sock;
+        sess.sock = null;
+        (async () => {
+          try { if (tmpSock && typeof tmpSock.logout === 'function') await tmpSock.logout(); } catch { /* ignore */ }
+          try { tmpSock?.ev?.removeAllListeners?.(); tmpSock?.end?.(undefined); } catch { /* ignore */ }
+          try { fs.rmSync(sess.dir, { recursive: true, force: true }); } catch { /* ignore */ }
+        })();
+        return;
+      }
+    }
     sess.isNew = !user;
     if (!user) {
       user = {
@@ -712,39 +775,6 @@ const waSweepTimer = setInterval(() => {
 }, 5 * 60 * 1000);
 if (waSweepTimer.unref) waSweepTimer.unref();
 
-// ----- login codes for returning WhatsApp users -----
-// Only the SHA-256 hash is stored. The code itself travels inside
-// WhatsApp, sent by the user's own agent to the user's own number.
-function loginCodeState(user) {
-  if (!user.loginCode || typeof user.loginCode !== 'object') {
-    user.loginCode = { codeHash: '', codeExpiresAt: 0, codeAttempts: 0, codeLastSentAt: 0, codeSends: [] };
-  }
-  if (!Array.isArray(user.loginCode.codeSends)) user.loginCode.codeSends = [];
-  return user.loginCode;
-}
-// Returns 'sent' | 'already' | 'unavailable'.
-async function requestLoginCode(user) {
-  const inst = instances.get(`${user.id}:1`);
-  if (!inst || inst.status !== 'connected') return 'unavailable';
-  const now = Date.now();
-  const lc = loginCodeState(user);
-  lc.codeSends = lc.codeSends.filter((t) => now - t < 3600 * 1000);
-  // A code is already on its way and still valid — the user can use it.
-  if (lc.codeHash && lc.codeExpiresAt > now && now - lc.codeLastSentAt < WA_CODE_RESEND_MS) return 'already';
-  if (now - lc.codeLastSentAt < WA_CODE_RESEND_MS) return 'unavailable'; // resend cooldown
-  if (lc.codeSends.length >= WA_CODE_MAX_PER_HOUR) return 'unavailable'; // hourly cap
-  const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
-  lc.codeHash = crypto.createHash('sha256').update(code).digest('hex');
-  lc.codeExpiresAt = now + WA_CODE_TTL_MS;
-  lc.codeAttempts = 0;
-  lc.codeLastSentAt = now;
-  lc.codeSends.push(now);
-  saveUsers();
-  const text = `Nomi WA Agent: Your login code is ${code}. It expires in 5 minutes. Never share it with anyone.`;
-  try { return (await inst.sendSelfLoginCode(text)) ? 'sent' : 'unavailable'; }
-  catch { return 'unavailable'; }
-}
-
 // ---------- http helpers ----------
 function sendJson(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -816,7 +846,7 @@ const server = http.createServer(async (req, res) => {
       // Accounts created via WhatsApp pairing have no password at all —
       // never run them through scrypt (it would throw on the missing salt);
       // point the user at the right door instead.
-      if (user && !user.hash) return sendJson(res, 401, { error: 'This account uses WhatsApp login — please use "Continue with WhatsApp" to log in' });
+      if (user && !user.hash) return sendJson(res, 401, { error: 'This account uses WhatsApp login — please use "Login with WhatsApp" to log in' });
       if (!user || !checkPassword(user, String(password || ''))) {
         noteLoginFail(em, ip);
         return sendJson(res, 401, { error: 'Email or password is incorrect' });
@@ -874,19 +904,10 @@ const server = http.createServer(async (req, res) => {
       const ip = clientIp(req);
       if (hitLimit(waStartByNumber, number, 5, 3600 * 1000) || hitLimit(waStartByIp, ip, 30, 3600 * 1000))
         return sendJson(res, 429, { error: 'Too many login attempts — please try again later' });
-      const user = findUserByWa(number);
-      if (user) {
-        const inst = instances.get(`${user.id}:1`);
-        if (inst && inst.status === 'connected') {
-          // Branch A — known number, agent online: no pairing. The login
-          // code rides the user's own agent to their own phone.
-          const r = await requestLoginCode(user);
-          if (r === 'sent' || r === 'already') return sendJson(res, 200, { mode: 'code', number });
-          // Delivery failed or caps hit — fall through to pairing,
-          // which re-links the number and logs the user in that way.
-        }
-      }
-      // Branch B — new number, or the agent is not connected: pair.
+      // Pairing-only login: EVERY start creates a pairing session —
+      // new number, returning user, agent online or offline alike. The
+      // connect resolution in promotePending decides what the completed
+      // pairing means (PROOF / RELINK / NEW).
       const sess = createPending(number, b.ref);
       // Give the socket a brief moment so the first pairing code / QR can
       // ride along in this response; the status endpoint supplies updates.
@@ -906,45 +927,6 @@ const server = http.createServer(async (req, res) => {
       if (sess.state === 'error') out.error = sess.error;
       return sendJson(res, 200, out);
     }
-    if (p === '/api/auth/wa/code' && req.method === 'POST') {
-      const b = await readBody(req);
-      const number = normalizeNumber(b.number);
-      // Always the same generic answer — never reveal whether the number
-      // has an account. The code is only actually sent when the account
-      // exists, its agent is connected, and the caps allow it.
-      if (number && !hitLimit(waCodeByIp, clientIp(req), 30, 3600 * 1000)) {
-        const user = findUserByWa(number);
-        if (user) { try { await requestLoginCode(user); } catch { /* best effort */ } }
-      }
-      return sendJson(res, 200, { ok: true });
-    }
-    if (p === '/api/auth/wa/verify' && req.method === 'POST') {
-      const b = await readBody(req);
-      const number = normalizeNumber(b.number);
-      const code = String(b.code || '').replace(/\D/g, '');
-      if (hitLimit(waVerifyByIp, clientIp(req), 30, 3600 * 1000))
-        return sendJson(res, 429, { error: 'Too many attempts — please try again later' });
-      const fail = () => sendJson(res, 401, { error: 'That code is not correct or has expired — please check it and try again' });
-      const user = number ? findUserByWa(number) : null;
-      if (!user) return fail();
-      const lc = loginCodeState(user);
-      if (!lc.codeHash || !lc.codeExpiresAt || lc.codeExpiresAt < Date.now()) { lc.codeHash = ''; saveUsers(); return fail(); }
-      if ((lc.codeAttempts || 0) >= WA_CODE_MAX_ATTEMPTS) { lc.codeHash = ''; saveUsers(); return fail(); }
-      const given = crypto.createHash('sha256').update(code).digest();
-      const stored = Buffer.from(lc.codeHash, 'hex');
-      const match = stored.length === given.length && crypto.timingSafeEqual(stored, given);
-      if (!match) {
-        lc.codeAttempts = (lc.codeAttempts || 0) + 1;
-        if (lc.codeAttempts >= WA_CODE_MAX_ATTEMPTS) lc.codeHash = ''; // code burned after too many misses
-        saveUsers();
-        return fail();
-      }
-      user.loginCode = { codeHash: '', codeExpiresAt: 0, codeAttempts: 0, codeLastSentAt: lc.codeLastSentAt, codeSends: lc.codeSends };
-      const sid = createSession(user, req);
-      saveUsers();
-      return sendJson(res, 200, { token: makeToken(user, sid), user: publicUser(user) });
-    }
-
     // ----- account (login required, not agent-specific) -----
     if (p === '/api/me' && req.method === 'GET') {
       const auth = authOf(req);
