@@ -408,7 +408,9 @@ export class AgentInstance {
     }
     if (patch.autoReplyDelaySeconds !== undefined) {
       const n = parseInt(patch.autoReplyDelaySeconds, 10);
-      if (!Number.isNaN(n)) s.autoReplyDelaySeconds = Math.min(3600, Math.max(0, n));
+      // Minimum 0 (0 = foran jawab), upper limit koi nahi — owner jitna
+      // chahe rakh sakta hai. Garbage value par purani value barqarar.
+      if (!Number.isNaN(n)) s.autoReplyDelaySeconds = Math.max(0, n);
     }
     if (patch.rejectCalls !== undefined) s.rejectCalls = !!patch.rejectCalls;
     if (patch.replyGroups !== undefined) s.replyGroups = !!patch.replyGroups;
@@ -734,10 +736,25 @@ export class AgentInstance {
 
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
       for (const m of messages) {
-        const rj = m.key?.remoteJid || '';
-        const q = this.pending.get(rj);
-        if (m.key?.fromMe && q && Number(m.messageTimestamp || 0) * 1000 >= q.createdAt - 5000) {
-          this.cancelPending(rj, 'owner replied himself');
+        if (!m.key?.fromMe) continue;
+        // Owner ne khud jawab diya (phone ya kisi linked device se) — us chat
+        // ka pending AI jawab cancel. Ek hi chat do addressing modes me aa
+        // sakti hai: queue PN jid par bani ho aur owner ka jawab @lid jid par
+        // aye (ya ulta) — is liye remoteJid ke sath remoteJidAlt bhi check
+        // karo, warna LID chats me cancel miss ho jata tha aur AI phir bhi
+        // jawab de deta tha.
+        const candidates = [...new Set([m.key.remoteJid, m.key.remoteJidAlt].filter(Boolean))];
+        for (const rj of candidates) {
+          const q = this.pending.get(rj);
+          if (!q) continue;
+          const ts = Number(m.messageTimestamp || 0) * 1000;
+          // 'notify' = live event (owner abhi likh raha hai) — timestamp
+          // missing/odd ho tab bhi cancel. 'append' (history sync) par
+          // purani owner messages fresh queue ko cancel na karein, is liye
+          // wahan timestamp ka window check rehta hai.
+          if (type === 'notify' || ts >= q.createdAt - 5000) {
+            this.cancelPending(rj, 'owner replied himself');
+          }
         }
       }
       if (type !== 'notify') return;

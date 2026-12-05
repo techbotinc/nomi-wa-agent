@@ -605,13 +605,16 @@ const server = http.createServer(async (req, res) => {
         const b = await readBody(req);
         const pairingNumber = normalizeNumber(b.pairingNumber);
         if (!pairingNumber) return sendJson(res, 400, { error: 'Please enter a valid WhatsApp number' });
+        const delayParsed = parseInt(b.autoReplyDelaySeconds, 10);
         const settings = {
           pairingNumber,
           ownerNumber: pairingNumber,
           allowlist: parseNumberList(b.allowlist),
           agentInstructions: String(b.agentInstructions || ''),
           geminiModel: 'gemini-3.5-flash-lite',
-          autoReplyDelaySeconds: Math.min(3600, Math.max(0, parseInt(b.autoReplyDelaySeconds, 10) || 120)),
+          // Default 120s; minimum 0 (0 = foran jawab — is liye `|| 120` wala
+          // purana pattern 0 ko kha jata tha); upper limit koi nahi.
+          autoReplyDelaySeconds: Number.isNaN(delayParsed) ? 120 : Math.max(0, delayParsed),
           rejectCalls: b.rejectCalls !== false,
           replyGroups: !!b.replyGroups,
           numbersMode: b.numbersMode === 'all' ? 'all' : 'specific',

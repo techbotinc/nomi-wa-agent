@@ -676,6 +676,9 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
     <div class="dash-top-in">
       <span class="dash-title">Nomi WA Agent</span>
       <div class="dash-top-r">
+        <button class="hbtn" id="themeBtnTop" type="button" aria-label="Switch to dark mode" title="Dark / light mode">
+          <span class="material-symbols-outlined" id="themeIcon">dark_mode</span>
+        </button>
         <button class="hbtn hidden" id="bellBtn" type="button" aria-label="Unread messages" title="Unread messages">
           <span class="material-symbols-outlined">notifications</span>
           <span class="n hidden" id="bellBadge">0</span>
@@ -716,7 +719,7 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
         <label for="suDelay">Auto-reply delay (seconds)
           <span class="hint">How long the agent waits for your own reply first — default 120 (2 minutes)</span>
         </label>
-        <input type="number" id="suDelay" value="120" min="0" max="3600" step="10">
+        <input type="number" id="suDelay" value="120" min="0" step="10">
         <label for="suNumbersMode">Numbers mode
           <span class="hint">Reply only to the allowlist above, or to everyone who messages you</span>
         </label>
@@ -997,7 +1000,7 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
           </label>
           <input type="password" id="setKey" autocomplete="off" placeholder="•••••••• (saved)">
           <label for="setDelay">Auto-reply delay (seconds)</label>
-          <input type="number" id="setDelay" min="0" max="3600" step="10">
+          <input type="number" id="setDelay" min="0" step="10">
           <div class="switch-row">
             <span>Reject calls</span>
             <label class="switch"><input type="checkbox" id="setRejectCalls"><span class="track"></span></label>
@@ -2466,17 +2469,34 @@ async function switchSlot(n) {
 }
 $('slotSelect').addEventListener('change', () => switchSlot(Number($('slotSelect').value)));
 
-/* ---------------- v3: dark mode ---------------- */
+/* ---------------- v3: dark mode ----------------
+   Do toggle hain — header (menu bar) wala icon button aur Settings ke
+   Account card wala button. Dono ek hi applyTheme() se chalte hain taake
+   hamesha sync rahen. */
 function syncThemeBtn() {
-  $('themeBtn').textContent = document.documentElement.dataset.theme === 'dark' ? 'Light mode' : 'Dark mode';
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const sb = $('themeBtn');
+  if (sb) sb.textContent = dark ? 'Light mode' : 'Dark mode';
+  const ti = $('themeIcon');
+  if (ti) ti.textContent = dark ? 'light_mode' : 'dark_mode';
+  const hb = $('themeBtnTop');
+  if (hb) {
+    hb.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+    hb.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+  }
 }
-$('themeBtn').addEventListener('click', () => {
-  const dark = document.documentElement.dataset.theme !== 'dark';
+function applyTheme(dark) {
   if (dark) document.documentElement.dataset.theme = 'dark';
   else delete document.documentElement.dataset.theme;
   try { localStorage.setItem('nomi_theme', dark ? 'dark' : 'light'); } catch { /* ignore */ }
   syncThemeBtn();
-});
+}
+function toggleTheme() {
+  applyTheme(document.documentElement.dataset.theme !== 'dark');
+}
+$('themeBtn').addEventListener('click', toggleTheme);
+$('themeBtnTop').addEventListener('click', toggleTheme);
+syncThemeBtn();
 
 /* ---------------- init ---------------- */
 (async function init() {
