@@ -250,6 +250,17 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
   .st-num{font-size:18px;line-height:24px;font-weight:700;letter-spacing:-.01em;color:var(--ink);margin-top:4px}
   .st-bot{width:40px;height:40px;border-radius:50%;background:rgba(21,175,127,.10);display:flex;align-items:center;justify-content:center;flex:none}
   .st-bot .material-symbols-outlined{font-size:22px;color:var(--green)}
+  /* slim status strip (Option B: healthy live/paused states only) */
+  .strip-main{display:flex;align-items:center;gap:8px;min-width:0}
+  .strip-dot{width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px var(--green-soft);flex:none}
+  .strip-dot.paused{background:#D99A16;box-shadow:0 0 0 4px rgba(217,154,22,.14)}
+  .strip-state{font-size:12px;line-height:16px;font-weight:700;letter-spacing:.05em;color:var(--cta);flex:none}
+  .strip-state.paused{color:#A96F00}
+  .strip-number{font-size:16px;line-height:22px;font-weight:700;letter-spacing:-.01em;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .strip-action{margin-left:auto;flex:none;font:inherit;font-size:13px;line-height:18px;font-weight:700;color:var(--cta);background:transparent;border:1px solid var(--cta);border-radius:999px;padding:7px 14px;cursor:pointer}
+  .strip-action:hover{background:var(--green-soft)}
+  .strip-sub{margin-top:8px;font-size:13px;line-height:18px;color:var(--body)}
+  [data-theme="dark"] .strip-state.paused{color:#E3B341}
   /* progress (mock: 28px filled circles on a line) */
   .progress{display:flex;align-items:flex-start;margin:16px 0 8px;position:relative}
   .progress .pline{position:absolute;top:13px;left:12.5%;width:75%;height:2px;background:rgba(21,175,127,.3);border-radius:2px}
@@ -749,8 +760,18 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
 
     <!-- Control panel (agent exists) -->
     <div id="controlWrap" class="hidden">
-      <div class="card dash">
+      <div class="card dash" id="statusCard">
         <h3 class="sr-only">Agent status</h3>
+        <div id="statusStrip" class="hidden">
+          <div class="strip-main">
+            <span id="stripDot" class="strip-dot"></span>
+            <span id="stripState" class="strip-state">LIVE</span>
+            <span id="stripNumber" class="strip-number">—</span>
+            <button class="strip-action" id="stripPauseBtn" type="button">Pause</button>
+          </div>
+          <p id="stripSub" class="strip-sub"></p>
+        </div>
+        <div id="statusFull">
         <div class="st-top">
           <div style="min-width:0">
             <div class="st-row">
@@ -785,6 +806,7 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
           <button class="btn small" id="pauseBtn">Pause</button>
           <button class="btn small secondary" id="restartBtn">Restart agent</button>
           <button class="btn small secondary" id="repairBtn">Re-link WhatsApp</button>
+        </div>
         </div>
 
       </div>
@@ -1351,6 +1373,24 @@ function renderAgent(a) {
   /* the linked number as the card headline (mock) */
   $('statusNumber').textContent = fmtPhone(a.number || s.pairingNumber) || '—';
 
+  /* Option B: once WhatsApp is connected and the session is healthy, the
+     Home tab uses a slim strip. Every other state keeps the full card —
+     including pairing, progress, Restart and Re-link — exactly as before. */
+  const stripMode = a.status === 'connected' && healthy;
+  $('statusStrip').classList.toggle('hidden', !stripMode);
+  $('statusFull').classList.toggle('hidden', stripMode);
+  if (stripMode) {
+    $('stripDot').classList.toggle('paused', !!a.paused);
+    const stripState = $('stripState');
+    stripState.textContent = a.paused ? 'PAUSED' : 'LIVE';
+    stripState.classList.toggle('paused', !!a.paused);
+    $('stripNumber').textContent = fmtPhone(a.number || s.pairingNumber) || '—';
+    $('stripPauseBtn').textContent = a.paused ? 'Resume' : 'Pause';
+    $('stripSub').textContent = a.paused
+      ? 'Agent is paused — it will not reply to anyone.'
+      : 'Session healthy · Uptime ' + fmtUptime(a.uptimeSeconds) + ' · AI is replying on your behalf';
+  }
+
   const lvl = progressLevel(a);
   document.querySelectorAll('#progressBar .pstep').forEach((el) => {
     const step = Number(el.dataset.step);
@@ -1738,14 +1778,16 @@ $('settingsForm').addEventListener('submit', async (e) => {
 });
 
 /* controls */
-$('pauseBtn').addEventListener('click', async () => {
+async function togglePauseAgent() {
   if (!agent) return;
   try {
     const d = await api('/api/me/agent/' + (agent.paused ? 'resume' : 'pause'), { method: 'POST' });
     renderAgent(d.agent);
     toast(agent.paused ? 'Agent PAUSED' : 'Agent RESUMED');
   } catch (err) { toast(err.message, true); }
-});
+}
+$('pauseBtn').addEventListener('click', togglePauseAgent);
+$('stripPauseBtn').addEventListener('click', togglePauseAgent);
 $('restartBtn').addEventListener('click', async () => {
   try {
     const d = await api('/api/me/agent/restart', { method: 'POST' });
