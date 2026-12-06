@@ -502,8 +502,8 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
   .admin-wrap{max-width:720px;margin:0 auto;padding:22px 20px 48px}
   .pin-lock{width:58px;height:58px;border-radius:50%;background:var(--green-soft);color:var(--cta);display:flex;align-items:center;justify-content:center;margin:2px auto 14px}
   .pin-lock .material-symbols-outlined{font-size:28px}
-  .pin-row{display:flex;gap:8px;justify-content:center;margin:20px 0 6px}
-  .pin-row input.pin-box{width:40px;height:50px;border:0;border-radius:12px;background:var(--field);color:var(--ink);font:inherit;font-size:20px;font-weight:800;text-align:center;outline:none;padding:0;caret-color:var(--cta)}
+  .pin-row{display:flex;gap:8px;justify-content:center;margin:20px 0 6px;width:100%}
+  .pin-row input.pin-box{flex:1 1 0;min-width:0;max-width:52px;height:50px;border:0;border-radius:12px;background:var(--field);color:var(--ink);font:inherit;font-size:20px;font-weight:800;text-align:center;outline:none;padding:0;caret-color:var(--cta)}
   .pin-row input.pin-box:focus{background:var(--field2);box-shadow:0 0 0 2px var(--green-border)}
   @keyframes pin-shake{10%,90%{transform:translateX(-1px)}20%,80%{transform:translateX(2px)}30%,50%,70%{transform:translateX(-5px)}40%,60%{transform:translateX(5px)}}
   .pin-row.shake{animation:pin-shake .45s}
@@ -1329,10 +1329,6 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
         <input class="pin-box" type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="PIN digit 2">
         <input class="pin-box" type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="PIN digit 3">
         <input class="pin-box" type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="PIN digit 4">
-        <input class="pin-box" type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="PIN digit 5">
-        <input class="pin-box" type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="PIN digit 6">
-        <input class="pin-box" type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="PIN digit 7">
-        <input class="pin-box" type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="PIN digit 8">
       </div>
       <p class="pin-err hidden" id="pinErr"></p>
       <div style="height:14px"></div>
@@ -3148,7 +3144,7 @@ function pinError(msg) {
 async function submitPin() {
   if (pinBusy) return;
   const pin = pinBoxes().map((b) => b.value).join('');
-  if (pin.length < 8) { pinError('Enter the full 8-digit PIN'); return; }
+  if (pin.length < pinBoxes().length) { pinError('Enter the full 4-digit PIN'); return; }
   pinBusy = true;
   try {
     await api('/api/admin/unlock', { method: 'POST', body: JSON.stringify({ pin }) });
@@ -3172,10 +3168,10 @@ pinBoxes().forEach((box, i, arr) => {
   });
   box.addEventListener('paste', (e) => {
     e.preventDefault();
-    const text = ((e.clipboardData || window.clipboardData).getData('text') || '').replace(/\D/g, '').slice(0, 8);
+    const text = ((e.clipboardData || window.clipboardData).getData('text') || '').replace(/\D/g, '').slice(0, arr.length);
     text.split('').forEach((ch, j) => { if (arr[j]) arr[j].value = ch; });
-    if (text.length === 8) { submitPin(); return; }
-    const next = arr[Math.min(text.length, 7)];
+    if (text.length === arr.length) { submitPin(); return; }
+    const next = arr[Math.min(text.length, arr.length - 1)];
     if (next) next.focus();
   });
 });
