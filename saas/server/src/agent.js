@@ -18,6 +18,8 @@ import { getReply, transcribeVoiceNote, describeImage, summarizeText, aiMode } f
 
 const FALLBACK_VERSION = [2, 3000, 1056491763];
 const digits = (jid = '') => String(jid).split('@')[0].split(':')[0].replace(/\D/g, '');
+// Short, single-line reason text for console lifecycle logs (see clog()).
+const clogReason = (e) => String((e && e.message) || e || 'unknown').replace(/[\r\n]+/g, ' ').slice(0, 120);
 
 export function normalizeNumber(v) {
   let d = String(v ?? '').replace(/\D/g, '');
@@ -65,8 +67,13 @@ function extractText(msg) {
 const LOG_LIMIT = 200;
 
 export class AgentInstance {
-  constructor({ userId, dir, settings, secrets }) {
+  constructor({ userId, dir, settings, secrets, slot = 1, label = null }) {
     this.userId = userId;
+    this.slot = slot || 1;
+    // Console-log identity (email / waNumber / id) — set by the runner,
+    // which owns the user records. Identifiers only, per clog() rules.
+    this.label = label || userId;
+    this.startReason = null; // runner / restart() / repair() set this before start()
     this.dir = dir; // data/users/<id>/agent/
     this.authDir = path.join(dir, 'auth_info');
     this.settings = settings; // {pairingNumber, allowlist, agentInstructions, geminiModel, autoReplyDelaySeconds, rejectCalls, replyGroups}
@@ -148,10 +155,29 @@ export class AgentInstance {
     // dashboard log view (this.logs) only.
   }
 
+  // Operator lifecycle logging to the SERVER console (hosting-platform
+  // logs). STRICTLY identifiers, statuses and numeric codes — never
+  // message content, pairing-code values, login codes, API keys or
+  // credential material (the exact things log() above keeps off the
+  // console). One greppable line per lifecycle event:
+  //   [agent] user=<email|waNumber|id> slot=<n> event=<name> [fields]
+  // Without these lines the server booted, printed the aggregate
+  // "N saved agent(s) restarting…" and went silent — an agent stuck in
+  // "starting" for hours left no trace to diagnose from.
+  clog(event, extra = '') {
+    console.log(`[agent] user=${this.label} slot=${this.slot} event=${event}${extra ? ` ${extra}` : ''}`);
+  }
+
   // Reconnect scheduling with the rejection handled — a floating connect()
   // promise rejection must not surface as an unhandled rejection.
   scheduleReconnect(ms) {
-    setTimeout(() => { this.connect().catch((e) => this.log('Reconnect error:', e.message)); }, ms);
+    setTimeout(() => {
+      this.connect().catch((e) => {
+        this.log('Reconnect error:', e.message);
+        this.status = 'error';
+        this.clog('failed', `reason=reconnect_error detail=${clogReason(e)}`);
+      });
+    }, ms);
   }
 
   learnLid(lidDigits, pnDigits) {
@@ -456,7 +482,19 @@ export class AgentInstance {
     this.stopped = false;
     this.status = 'starting';
     this.startedAt = Date.now();
-    await this.connect();
+    const reason = this.startReason || 'start';
+    this.startReason = null;
+    this.clog('starting', `reason=${reason}`);
+    try {
+      await this.connect();
+    } catch (e) {
+      // A connect() that throws leaves nothing scheduled to retry — the
+      // instance would sit in 'starting' forever. Land it in 'error' and
+      // leave a console trace (this exact silence hid a stuck agent).
+      this.status = 'error';
+      this.clog('failed', `reason=start_error detail=${clogReason(e)}`);
+      throw e;
+    }
   }
 
   async stop() {
@@ -467,12 +505,14 @@ export class AgentInstance {
     this.status = 'stopped';
     this.pairingCode = null;
     this.log('Agent STOPPED');
+    this.clog('closed', 'action=stopped');
   }
 
   async restart() {
     await this.stop();
     this.freshRetries = 0;
     this.reconnectAttempts = 0;
+    this.startReason = 'restart';
     await this.start();
   }
 
@@ -501,6 +541,7 @@ export class AgentInstance {
     this.codeRequested = false;
     this.log('Agent disconnected (logout)');
     this.pushActivity('Agent disconnected (logout)');
+    this.clog('logout', 'reason=manual');
   }
 
   // Pairing dobara chahiye ho to auth saaf karke fresh start (dashboard button)
@@ -511,6 +552,8 @@ export class AgentInstance {
     this.reconnectAttempts = 0;
     this.codeRequested = false;
     this.log('Auth cleared — restarting for fresh pairing');
+    this.clog('logout', 'reason=relink_wipe');
+    this.startReason = 'relink';
     await this.start();
   }
 
@@ -663,9 +706,13 @@ export class AgentInstance {
     this.sock = sock;
     sock.ev.on('creds.update', saveCreds);
 
+    // One console 'pairing' line per socket, not per QR refresh (WhatsApp
+    // cycles QRs every ~20s — logging each would flood the host logs).
+    let pairingLogged = false;
     sock.ev.on('connection.update', async (u) => {
       const { connection, lastDisconnect, qr } = u;
       if (qr && !authState.creds.registered) {
+        if (!pairingLogged) { pairingLogged = true; this.clog('pairing', 'via=qr'); }
         // QR image hamesha taza rakho (har ~20s naya QR ata hai) — dashboard
         // code ke sath QR bhi dikhata hai, user jo asan lage chun le.
         try { this.qrDataUrl = await QRCode.toDataURL(qr, { margin: 1, width: 264 }); } catch { /* ignore */ }
@@ -676,6 +723,8 @@ export class AgentInstance {
           try {
             const code = await sock.requestPairingCode(this.settings.pairingNumber);
             this.pairingCode = code;
+            // Console gets the EVENT only — never the code value itself.
+            this.clog('pairing', 'via=code');
             this.log(`PAIRING CODE: ${code} — shown on the dashboard; enter it in WhatsApp > Linked Devices > Link with phone number`);
           } catch (e) {
             this.codeRequested = false;
@@ -693,6 +742,7 @@ export class AgentInstance {
         this.v2.lastConnectedAt = Date.now();
         this.pushActivity('WhatsApp connected');
         this.log(`CONNECTED as ${this.number} | AI mode: ${aiMode(this.cfg)} | allowlist: ${this.settings.allowlist.join(',') || 'open'}`);
+        this.clog('connected', `number=${this.number}`);
         try { if (typeof this.onConnected === 'function') this.onConnected(this.number); } catch { /* migration hook must never break a connect */ }
       }
       if (connection === 'close') {
@@ -710,6 +760,7 @@ export class AgentInstance {
             this.codeRequested = false; // naye socket par fresh code ayega
             this.pairingCode = null;
             this.status = 'awaiting_pairing';
+            this.clog('closed', `code=${code ?? '?'} action=pairing`);
             this.scheduleReconnect(1500);
             return;
           }
@@ -722,10 +773,14 @@ export class AgentInstance {
               try { fs.rmSync(this.authDir, { recursive: true, force: true }); } catch { /* ignore */ }
               this.log('Session was invalid — auth cleared, fresh pairing starting (new code will appear on the dashboard)');
               this.status = 'awaiting_pairing';
+              this.clog('closed', `code=${code} action=pairing`);
+              this.clog('logout', `reason=session_invalid code=${code}`);
               this.scheduleReconnect(2000);
             } else {
               this.status = 'error';
               this.log('Pairing failed repeatedly — use Restart on the dashboard or set up again. Check the number and code are correct.');
+              this.clog('closed', `code=${code} action=failed`);
+              this.clog('failed', `reason=pairing_failed code=${code}`);
             }
             return;
           }
@@ -733,10 +788,13 @@ export class AgentInstance {
           this.reconnectAttempts++;
           if (this.reconnectAttempts <= 5) {
             this.status = 'awaiting_pairing';
+            this.clog('closed', `code=${code ?? '?'} action=pairing`);
             this.scheduleReconnect(Math.min(2000 * this.reconnectAttempts, 10000));
           } else {
             this.status = 'error';
             this.log(`Pairing stuck (last close code ${code ?? '?'}) — use Restart on the dashboard.`);
+            this.clog('closed', `code=${code ?? '?'} action=failed`);
+            this.clog('failed', `reason=pairing_stuck code=${code ?? '?'}`);
           }
           return;
         }
@@ -747,12 +805,15 @@ export class AgentInstance {
           this.codeRequested = false;
           this.pairingCode = null;
           this.status = 'awaiting_pairing';
+          this.clog('closed', `code=${code} action=pairing`);
+          this.clog('logout', `reason=whatsapp_logout code=${code}`);
           this.scheduleReconnect(2000);
           return;
         }
         this.status = 'starting';
         this.reconnectAttempts++;
         const wait = Math.min(2000 * this.reconnectAttempts, 12000);
+        this.clog('closed', `code=${code ?? '?'} action=reconnecting`);
         this.scheduleReconnect(wait);
       }
     });

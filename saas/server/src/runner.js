@@ -391,7 +391,15 @@ function setRec(userId, slot, rec) {
   if (!agents[userId]) agents[userId] = { primary: null, second: null };
   if (slot === 2) agents[userId].second = rec; else agents[userId].primary = rec;
 }
-function startInstance(userId, slot = 1) {
+// Console-log identity for an agent instance: the account email if it
+// has one, else its WhatsApp number, else the raw id — enough for the
+// operator to tell the agents apart in the host logs. Identifiers only,
+// per the redaction policy (see AgentInstance.clog).
+function agentLabel(userId) {
+  const u = users.find((x) => x.id === userId);
+  return (u && (u.email || u.waNumber)) || userId;
+}
+function startInstance(userId, slot = 1, reason = 'start') {
   const rec = getRec(userId, slot);
   if (!rec) return null;
   const key = `${userId}:${slot}`;
@@ -402,7 +410,10 @@ function startInstance(userId, slot = 1) {
     dir: userAgentDir(userId, slot),
     settings: rec.settings,
     secrets: rec.secrets,
+    slot,
+    label: agentLabel(userId),
   });
+  inst.startReason = reason;
   inst.onImportant = () => {
     const u = users.find((x) => x.id === userId);
     if (u) sendPush(u, 'Nomi WA Agent', 'A conversation was marked important and needs your attention.');
@@ -648,7 +659,7 @@ async function promotePending(sess) {
     }
     const sid = createSession(user, { headers: {} });
     saveUsers();
-    startInstance(user.id, 1);
+    startInstance(user.id, 1, sess.isNew ? 'new' : 'relink');
     sess.token = makeToken(user, sid);
     sess.userPublic = publicUser(user);
     sess.state = 'connected';
@@ -1197,7 +1208,7 @@ const server = http.createServer(async (req, res) => {
         if (b.geminiApiKey) secretsPatch.geminiApiKey = String(b.geminiApiKey).trim();
         if (inst) inst.updateSettings(patch, secretsPatch);
         // Apply the same patch to the stored record so it survives restarts
-        const tmp = new AgentInstance({ userId: uid, dir: userAgentDir(uid, slot), settings: JSON.parse(JSON.stringify(rec.settings)), secrets: { ...rec.secrets } });
+        const tmp = new AgentInstance({ userId: uid, dir: userAgentDir(uid, slot), settings: JSON.parse(JSON.stringify(rec.settings)), secrets: { ...rec.secrets }, slot, label: agentLabel(uid) });
         tmp.updateSettings(patch, secretsPatch);
         rec.settings = tmp.settings;
         rec.secrets = { geminiApiKey: tmp.cfg.geminiKey, openaiApiKey: tmp.cfg.openaiKey };
@@ -1239,7 +1250,7 @@ const server = http.createServer(async (req, res) => {
         const b = await readBody(req);
         const data = b.backup || b;
         if (data.settings && typeof data.settings === 'object') {
-          const tmp = new AgentInstance({ userId: uid, dir: userAgentDir(uid, slot), settings: JSON.parse(JSON.stringify(rec.settings)), secrets: { ...rec.secrets } });
+          const tmp = new AgentInstance({ userId: uid, dir: userAgentDir(uid, slot), settings: JSON.parse(JSON.stringify(rec.settings)), secrets: { ...rec.secrets }, slot, label: agentLabel(uid) });
           tmp.updateSettings(data.settings, {});
           rec.settings = tmp.settings;
           if (inst) inst.updateSettings(data.settings, {});
@@ -1357,7 +1368,7 @@ server.listen(PORT, () => {
   let n = 0;
   for (const uid of Object.keys(agents)) {
     for (const slot of SLOT_KEYS) {
-      if (getRec(uid, slot)) { const i = n++; setTimeout(() => startInstance(uid, slot), 1000 * (i + 1)); }
+      if (getRec(uid, slot)) { const i = n++; setTimeout(() => startInstance(uid, slot, 'boot'), 1000 * (i + 1)); }
     }
   }
   if (n) console.log(`${n} saved agent(s) restarting…`);
