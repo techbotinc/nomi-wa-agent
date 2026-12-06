@@ -114,6 +114,13 @@ export class AgentInstance {
     this.freshRetries = 0;
     this.reconnectAttempts = 0;
     this.codeRequested = false;
+    // WA version rotation (see connect() + the close handler): candidates
+    // are [FALLBACK_VERSION, fetched latest]. versionIndex picks the
+    // candidate for the next connect(); versionTried holds the versions
+    // already tried since the last successful open.
+    this.fetchedVersion = null; // null = not fetched successfully yet
+    this.versionIndex = 0;
+    this.versionTried = new Set();
     this.pending = new Map();
     this.greeted = new Set();
     this.lidMap = new Map();
@@ -166,6 +173,18 @@ export class AgentInstance {
   // "starting" for hours left no trace to diagnose from.
   clog(event, extra = '') {
     console.log(`[agent] user=${this.label} slot=${this.slot} event=${event}${extra ? ` ${extra}` : ''}`);
+  }
+
+  // WA client version candidates, best first: the known-good fallback,
+  // then the latest version Baileys fetches (future-proofing). WhatsApp
+  // has started rejecting some fetched versions with a 405 close BEFORE
+  // the socket opens, so the fetched version must never be the only
+  // option — the close handler rotates between candidates on a 405.
+  versionCandidates() {
+    const list = [FALLBACK_VERSION];
+    const f = this.fetchedVersion;
+    if (Array.isArray(f) && f.join('.') !== FALLBACK_VERSION.join('.')) list.push(f);
+    return list;
   }
 
   // Reconnect scheduling with the rejection handled — a floating connect()
@@ -512,6 +531,7 @@ export class AgentInstance {
     await this.stop();
     this.freshRetries = 0;
     this.reconnectAttempts = 0;
+    this.versionTried.clear(); // fresh version-rotation cycle, like the budgets
     this.startReason = 'restart';
     await this.start();
   }
@@ -551,6 +571,7 @@ export class AgentInstance {
     this.freshRetries = 0;
     this.reconnectAttempts = 0;
     this.codeRequested = false;
+    this.versionTried.clear(); // fresh version-rotation cycle, like the budgets
     this.log('Auth cleared — restarting for fresh pairing');
     this.clog('logout', 'reason=relink_wipe');
     this.startReason = 'relink';
@@ -686,11 +707,20 @@ export class AgentInstance {
     if (this.stopped) return;
     fs.mkdirSync(this.authDir, { recursive: true });
     const { state: authState, saveCreds } = await useMultiFileAuthState(this.authDir);
-    let version = FALLBACK_VERSION;
-    try {
-      const v = await fetchLatestBaileysVersion();
-      if (Array.isArray(v?.version) && v.version.length === 3) version = v.version;
-    } catch { /* fallback */ }
+    // Version candidates: fallback FIRST, fetched latest second (see
+    // versionCandidates()). The fetch is retried on later connects until
+    // it succeeds once, then cached for the instance's lifetime.
+    if (!this.fetchedVersion) {
+      try {
+        const v = await fetchLatestBaileysVersion();
+        if (Array.isArray(v?.version) && v.version.length === 3) this.fetchedVersion = v.version;
+      } catch { /* fallback only this time */ }
+    }
+    const candidates = this.versionCandidates();
+    if (this.versionIndex >= candidates.length) this.versionIndex = 0;
+    const version = candidates[this.versionIndex];
+    this.versionTried.add(version.join('.'));
+    let opened = false; // THIS socket only — 405 rotation counts pre-open closes only
     const registered = !!authState.creds.registered;
     this.log(`WA version: ${version.join('.')} | registered: ${registered}`);
     if (!registered) this.status = 'awaiting_pairing';
@@ -733,6 +763,11 @@ export class AgentInstance {
         }
       }
       if (connection === 'open') {
+        opened = true;
+        // The version that just worked stays pinned: versionIndex already
+        // points at it, and the tried-cycle resets — rotation resumes
+        // only if THIS version starts returning 405 before open.
+        this.versionTried.clear();
         this.status = 'connected';
         this.number = digits(sock.user?.id || '');
         this.pairingCode = null;
@@ -742,7 +777,7 @@ export class AgentInstance {
         this.v2.lastConnectedAt = Date.now();
         this.pushActivity('WhatsApp connected');
         this.log(`CONNECTED as ${this.number} | AI mode: ${aiMode(this.cfg)} | allowlist: ${this.settings.allowlist.join(',') || 'open'}`);
-        this.clog('connected', `number=${this.number}`);
+        this.clog('connected', `number=${this.number} wa=${version.join('.')}`);
         try { if (typeof this.onConnected === 'function') this.onConnected(this.number); } catch { /* migration hook must never break a connect */ }
       }
       if (connection === 'close') {
@@ -752,6 +787,30 @@ export class AgentInstance {
         // Live registered state dekho — closure wala 'registered' pairing ke
         // baad purana ho sakta hai; paired auth ko galti se wipe karna tabahi hai.
         const liveRegistered = !!authState.creds.registered;
+        const waField = code === 405 ? ` wa=${version.join('.')}` : '';
+        // --- WA version rotation: 405 before open ---
+        // WhatsApp rejects some WA client versions with a 405 close
+        // before the socket ever opens (the fetched "latest" version can
+        // be the rejected one while the fallback still works). Rotate to
+        // the next candidate so the following attempt tries the other
+        // version. While an untried candidate remains in this cycle the
+        // close is FREE — it must not eat the pairing/reconnect budget,
+        // because that version never got a fair chance. Once every
+        // candidate has been tried since the last successful open, the
+        // normal budget rules below apply unchanged.
+        if (code === 405 && !opened) {
+          const cands = this.versionCandidates();
+          const cycleExhausted = this.versionTried.size >= cands.length;
+          if (cands.length > 1) this.versionIndex = (this.versionIndex + 1) % cands.length;
+          if (!cycleExhausted) {
+            this.codeRequested = false;
+            this.pairingCode = null;
+            this.status = liveRegistered ? 'starting' : 'awaiting_pairing';
+            this.clog('closed', `code=405${waField} action=${liveRegistered ? 'reconnecting' : 'pairing'}`);
+            this.scheduleReconnect(liveRegistered ? 2000 : 1500);
+            return;
+          }
+        }
         if (!liveRegistered) {
           // --- Pairing ka intezar: QR expire (408) nakami NAHI hoti ---
           // WhatsApp har ~2 min baad QR ka cycle band karke naya mangta hai;
@@ -788,12 +847,12 @@ export class AgentInstance {
           this.reconnectAttempts++;
           if (this.reconnectAttempts <= 5) {
             this.status = 'awaiting_pairing';
-            this.clog('closed', `code=${code ?? '?'} action=pairing`);
+            this.clog('closed', `code=${code ?? '?'}${waField} action=pairing`);
             this.scheduleReconnect(Math.min(2000 * this.reconnectAttempts, 10000));
           } else {
             this.status = 'error';
             this.log(`Pairing stuck (last close code ${code ?? '?'}) — use Restart on the dashboard.`);
-            this.clog('closed', `code=${code ?? '?'} action=failed`);
+            this.clog('closed', `code=${code ?? '?'}${waField} action=failed`);
             this.clog('failed', `reason=pairing_stuck code=${code ?? '?'}`);
           }
           return;
@@ -813,7 +872,7 @@ export class AgentInstance {
         this.status = 'starting';
         this.reconnectAttempts++;
         const wait = Math.min(2000 * this.reconnectAttempts, 12000);
-        this.clog('closed', `code=${code ?? '?'} action=reconnecting`);
+        this.clog('closed', `code=${code ?? '?'}${waField} action=reconnecting`);
         this.scheduleReconnect(wait);
       }
     });

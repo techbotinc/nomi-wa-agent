@@ -510,6 +510,10 @@ function usageFromDisk(userId, slot) {
 //   or NEW (no account — one is created with the paired auth).
 //   Email/password auth remains fully available as the fallback.
 const WA_PAIR_TTL_MS = 10 * 60 * 1000;
+// Known-good WA client version — first candidate for pending pairing
+// connections; the fetched latest is only the second candidate (see
+// connectPending's 405 rotation, identical to AgentInstance).
+const WA_FALLBACK_VERSION = [2, 3000, 1056491763];
 const PENDING_DIR = path.join(DATA_DIR, 'pending');
 const waPending = new Map(); // id -> pairing session
 const waLogger = pino({ level: 'silent' });
@@ -681,11 +685,22 @@ async function connectPending(sess) {
     fs.mkdirSync(sess.authDir, { recursive: true });
     const { state: authState, saveCreds } = await useMultiFileAuthState(sess.authDir);
     sess.authState = authState;
-    let version = [2, 3000, 1056491763];
-    try {
-      const v = await fetchLatestBaileysVersion();
-      if (Array.isArray(v?.version) && v.version.length === 3) version = v.version;
-    } catch { /* fallback version */ }
+    // WA version candidates — identical rotation to AgentInstance:
+    // fallback FIRST, fetched latest second. A 405 close before open
+    // rotates to the next candidate (see the close handler); the
+    // fetched version on its own is not safe to rely on.
+    if (!sess.fetchedVersion) {
+      try {
+        const v = await fetchLatestBaileysVersion();
+        if (Array.isArray(v?.version) && v.version.length === 3) sess.fetchedVersion = v.version;
+      } catch { /* fallback only this time */ }
+    }
+    const candidates = [WA_FALLBACK_VERSION];
+    if (Array.isArray(sess.fetchedVersion) && sess.fetchedVersion.join('.') !== WA_FALLBACK_VERSION.join('.')) candidates.push(sess.fetchedVersion);
+    if (sess.versionIndex >= candidates.length) sess.versionIndex = 0;
+    const version = candidates[sess.versionIndex];
+    sess.versionTried.add(version.join('.'));
+    let opened = false; // THIS socket only — 405 rotation counts pre-open closes only
     const sock = makeWASocket({
       version,
       auth: authState,
@@ -708,6 +723,8 @@ async function connectPending(sess) {
         if (sess.onFirstCode) { const f = sess.onFirstCode; sess.onFirstCode = null; f(); }
       }
       if (connection === 'open') {
+        opened = true;
+        sess.versionTried.clear(); // cycle reset — this version works
         if (sess.state !== 'waiting') return;
         const meId = (authState.creds.me && authState.creds.me.id) || sock.user?.id || '';
         const connected = digitsOf(meId);
@@ -726,6 +743,22 @@ async function connectPending(sess) {
         const code = lastDisconnect?.error?.output?.statusCode;
         const liveRegistered = !!authState.creds.registered;
         if (!liveRegistered) {
+          // WA version rotation (405 before open) — identical to
+          // AgentInstance: rotate to the next candidate for the next
+          // attempt; while an untried candidate remains in this cycle
+          // the close is FREE and does not consume the pairing retry
+          // budget below. Once every candidate has been tried since
+          // the last open, the normal budget rules apply.
+          if (code === 405 && !opened) {
+            const cycleExhausted = sess.versionTried.size >= candidates.length;
+            if (candidates.length > 1) sess.versionIndex = (sess.versionIndex + 1) % candidates.length;
+            if (!cycleExhausted) {
+              sess.codeRequested = false; // fresh code on the new socket
+              sess.pairingCode = null;
+              setTimeout(() => connectPending(sess).catch(() => {}), 1500);
+              return;
+            }
+          }
           if (code === 408 || code === 428 || code === 515 || code === DisconnectReason.connectionLost || code === DisconnectReason.timedOut || code === DisconnectReason.connectionClosed || code === DisconnectReason.restartRequired) {
             sess.codeRequested = false; // fresh code on the new socket
             sess.pairingCode = null;
@@ -756,6 +789,9 @@ async function connectPending(sess) {
           failPending(sess, 'This WhatsApp session was logged out. Please try again.');
           return;
         }
+        // A 405 here is the version rejection again — rotate so the
+        // next attempt uses the other candidate (same rule as above).
+        if (code === 405 && !opened && candidates.length > 1) sess.versionIndex = (sess.versionIndex + 1) % candidates.length;
         setTimeout(() => connectPending(sess).catch(() => {}), 1500);
       }
     });
@@ -779,6 +815,7 @@ function createPending(number, ref) {
     dir, authDir: path.join(dir, 'auth_info'),
     sock: null, authState: null, codeRequested: false,
     freshRetries: 0, reconnectAttempts: 0, connecting: false,
+    fetchedVersion: null, versionIndex: 0, versionTried: new Set(),
     pushName: '', userId: null, token: null, userPublic: null, error: null,
     timer: null, onFirstCode: null,
   };
