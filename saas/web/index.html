@@ -88,7 +88,9 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
   .btn.secondary:hover{background:var(--field)}
   .btn.ghost-green{background:rgba(21,175,127,.10);color:var(--cta);border:0;box-shadow:none}
   .btn.ghost-green:hover{background:rgba(21,175,127,.20)}
-  .btn.small{padding:10px 20px;font-size:14px;border-radius:999px;width:auto}
+  /* small action pills: compact + single-line (owner's standard) — text
+     never breaks inside a pill; rows wrap whole pills instead */
+  .btn.small{padding:7px 13px;font-size:12.5px;line-height:1.25;white-space:nowrap;border-radius:999px;width:auto}
   .btn.tall{padding:12px 20px}
   .btn.sendbtn{height:44px;padding:0 16px;display:inline-flex;align-items:center;justify-content:center;flex:none}
   .btn.sendbtn .material-symbols-outlined{font-size:18px}
@@ -304,7 +306,7 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
   .strip-state{font-size:12px;line-height:16px;font-weight:700;letter-spacing:.05em;color:var(--cta);flex:none}
   .strip-state.paused{color:#A96F00}
   .strip-number{font-size:16px;line-height:22px;font-weight:700;letter-spacing:-.01em;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-  .strip-action{margin-left:auto;flex:none;font:inherit;font-size:13px;line-height:18px;font-weight:700;color:var(--cta);background:transparent;border:1px solid var(--cta);border-radius:999px;padding:7px 14px;cursor:pointer}
+  .strip-action{margin-left:auto;flex:none;font:inherit;font-size:12.5px;line-height:1.25;white-space:nowrap;font-weight:700;color:var(--cta);background:transparent;border:1px solid var(--cta);border-radius:999px;padding:7px 13px;cursor:pointer}
   .strip-action:hover{background:var(--green-soft)}
   .strip-sub{margin-top:8px;font-size:13px;line-height:18px;color:var(--body)}
   [data-theme="dark"] .strip-state.paused{color:#E3B341}
@@ -340,7 +342,7 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
   .acct-row{display:flex;align-items:center;gap:12px}
   .acct-row .g{flex:1;min-width:0}
   .acct-row .g b{color:var(--ink);font-size:15px;display:block}
-  .rtag{font-weight:600;font-size:11px;padding:3px 9px;border-radius:999px;background:#FCF3E0;color:#B97E10;display:inline-block}
+  .rtag{font-weight:600;font-size:11px;padding:3px 9px;border-radius:999px;background:#FCF3E0;color:#B97E10;display:inline-block;white-space:nowrap}
   .rtag.g{background:rgba(21,175,127,.15);color:var(--cta)}
   .chip{display:inline-flex;align-items:center;gap:6px;background:var(--field);color:var(--ink);font-weight:600;font-size:12px;padding:6px 12px;border-radius:999px;margin:0 6px 6px 0}
   .chip .x{color:var(--body);cursor:pointer;display:inline-flex}
@@ -406,7 +408,7 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
   .tbub.in{background:var(--field);align-self:flex-start;border-top-left-radius:4px}
   .tbub.out{background:rgba(21,175,127,.12);align-self:flex-end;border-top-right-radius:4px}
   .profs{display:flex;gap:8px;margin-top:4px}
-  .prof{flex:1;text-align:center;border:1.5px solid var(--border);border-radius:12px;padding:10px 4px;font-weight:700;font-size:12.5px;color:var(--ink);background:var(--card);cursor:pointer}
+  .prof{flex:1;text-align:center;border:1.5px solid var(--border);border-radius:12px;padding:10px 4px;font-weight:700;font-size:12.5px;line-height:1.25;white-space:nowrap;color:var(--ink);background:var(--card);cursor:pointer}
   .prof.on{border-color:var(--green);background:var(--green-soft);color:var(--cta)}
   .rule{display:flex;gap:8px;align-items:center;background:var(--field);border-radius:12px;padding:10px 12px;margin-top:8px;font-size:12.5px}
   .rule b{color:var(--ink)}
@@ -493,6 +495,59 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
   .logout-card{background:var(--card);border-radius:18px;max-width:420px;width:100%;padding:26px 22px;box-shadow:0 18px 50px rgba(0,0,0,.35)}
   .logout-card h3{font-size:19px;color:var(--ink);margin-bottom:10px}
   .logout-card p{font-size:14.5px;line-height:1.6;color:var(--body)}
+
+  /* ---------- admin page (PIN gate + panel; design/admin-*.html) ---------- */
+  .admin-ic{width:38px;height:38px;border-radius:50%;background:var(--green-soft);color:var(--cta);display:flex;align-items:center;justify-content:center;flex:none}
+  .admin-ic .material-symbols-outlined{font-size:20px}
+  .admin-wrap{max-width:720px;margin:0 auto;padding:22px 20px 48px}
+  .pin-lock{width:58px;height:58px;border-radius:50%;background:var(--green-soft);color:var(--cta);display:flex;align-items:center;justify-content:center;margin:2px auto 14px}
+  .pin-lock .material-symbols-outlined{font-size:28px}
+  .pin-row{display:flex;gap:8px;justify-content:center;margin:20px 0 6px}
+  .pin-row input.pin-box{width:40px;height:50px;border:0;border-radius:12px;background:var(--field);color:var(--ink);font:inherit;font-size:20px;font-weight:800;text-align:center;outline:none;padding:0;caret-color:var(--cta)}
+  .pin-row input.pin-box:focus{background:var(--field2);box-shadow:0 0 0 2px var(--green-border)}
+  @keyframes pin-shake{10%,90%{transform:translateX(-1px)}20%,80%{transform:translateX(2px)}30%,50%,70%{transform:translateX(-5px)}40%,60%{transform:translateX(5px)}}
+  .pin-row.shake{animation:pin-shake .45s}
+  .pin-err{color:var(--danger);font-size:14px;font-weight:600;margin:8px 0 4px;min-height:20px}
+  .pin-note{color:var(--body);font-size:13px;text-align:center;margin-top:16px;line-height:1.5}
+  .admin-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px}
+  .admin-top-l{display:flex;align-items:center;gap:6px;min-width:0}
+  .admin-top h1{font-size:20px;font-weight:800;letter-spacing:-.02em}
+  .admin-top-r{display:flex;gap:8px;flex:none}
+  .astats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+  .astat{background:var(--card);border-radius:16px;padding:14px 15px;box-shadow:var(--shadow)}
+  .astat .n{font-size:24px;font-weight:800;color:var(--ink);line-height:1.15}
+  .astat .n.green{color:var(--cta)}
+  .astat .t{color:var(--body);font-size:13px;font-weight:600;margin-top:1px}
+  /* compact single-line action pills (owner's standard — same as .ab in the mock) */
+  .abtn{border:1.5px solid var(--border);background:var(--card);color:var(--ink);font:inherit;font-weight:700;font-size:12.5px;line-height:1.25;border-radius:999px;padding:7px 13px;white-space:nowrap;cursor:pointer}
+  .abtn:hover{background:var(--field)}
+  .abtn.green{border-color:var(--cta);color:var(--cta)}
+  .abtn.green:hover{background:var(--green-soft)}
+  .abtn.danger{border-color:#F0C4C0;color:var(--danger)}
+  .abtn.danger:hover{background:var(--danger-soft)}
+  .abtn:disabled{opacity:.55;cursor:not-allowed}
+  .auser{display:flex;gap:11px;padding:12px 0;border-top:1px solid var(--border);align-items:flex-start}
+  .auser:first-of-type{border-top:0}
+  .aava{width:42px;height:42px;border-radius:50%;background:var(--green-soft);color:var(--cta);font-weight:800;font-size:16px;display:flex;align-items:center;justify-content:center;flex:none;font-family:"Manrope",sans-serif}
+  .aava.grey{background:var(--field);color:var(--body)}
+  .ainfo{flex:1;min-width:0}
+  .anm{font-weight:800;font-size:14.5px;color:var(--ink)}
+  .asub{color:var(--body);font-size:12.5px;margin-top:1px}
+  .aacts{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}
+  .achip{font-size:11px;font-weight:800;border-radius:999px;padding:4px 9px;flex:none;white-space:nowrap;margin-top:2px}
+  .achip.live{background:var(--green-soft);color:var(--cta)}
+  .achip.pair{background:#FFF3D6;color:#9A6B00}
+  .achip.fail{background:var(--danger-soft);color:var(--danger)}
+  .achip.out,.achip.stop{background:var(--field);color:var(--body)}
+  [data-theme="dark"] .achip.pair{background:rgba(217,164,65,.16);color:#E3B341}
+  .asys{display:flex;justify-content:space-between;gap:12px;font-size:13.5px;padding:7px 0;border-top:1px solid var(--border)}
+  .asys:first-of-type{border-top:0;padding-top:2px}
+  .asys b{font-weight:800;color:var(--ink);text-align:right}
+  .asys .ok{color:var(--cta);font-weight:800}
+  #adminOverlay{position:fixed;inset:0;z-index:340;background:rgba(8,10,14,.74);display:flex;align-items:center;justify-content:center;padding:18px}
+  .amodal-body{font-size:14.5px;line-height:1.6;color:var(--body)}
+  .amodal-body .kv b{font-size:13.5px}
+  .credit-presets{display:flex;gap:7px;flex-wrap:wrap;margin:4px 0 12px}
 </style>
 </head>
 <body>
@@ -1234,21 +1289,10 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
 
       <div class="card dash hidden" id="adminCard">
         <h3>Admin</h3>
-        <div id="adminUnlock" class="hidden">
-          <p class="muted" style="margin-bottom:8px">Admin tools are locked. Enter the admin PIN to unlock them for this session.</p>
-          <div class="inline-row" style="margin-top:0">
-            <input type="password" id="adminPin" class="grow" placeholder="Admin PIN" autocomplete="off">
-            <button class="btn small" id="adminUnlockBtn" type="button">Unlock</button>
-          </div>
-        </div>
-        <div id="adminMain" class="hidden">
-          <div id="adminBody"><p class="muted">Loading…</p></div>
-          <label for="annText">New announcement<span class="hint">Shown as a banner on every user's dashboard</span></label>
-          <div class="inline-row" style="margin-top:0">
-            <input type="text" id="annText" class="grow" placeholder="Announcement text…">
-            <button class="btn small" id="annAddBtn" type="button">Publish</button>
-          </div>
-          <div id="annList" style="margin-top:8px"></div>
+        <div class="acct-row">
+          <span class="admin-ic"><span class="material-symbols-outlined">shield</span></span>
+          <div class="g"><b>Admin Panel</b><span class="muted">Users, agents, credits &amp; announcements — PIN protected</span></div>
+          <button class="btn small" id="adminOpenBtn" type="button">Open</button>
         </div>
       </div>
 
@@ -1264,6 +1308,80 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
           <button class="btn small danger" id="deleteBtn">Delete agent</button>
         </div>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- ======================= ADMIN PIN VIEW ======================= -->
+<div id="view-admin-pin" class="hidden">
+  <div class="auth-wrap">
+    <div class="auth-brand">
+      <div class="brand-tile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16a1.6 1.6 0 0 1 1.6 1.6v10.2a1.6 1.6 0 0 1-1.6 1.6H9.6L5 20.4V4.6A1.6 1.6 0 0 1 6.6 3H4z" transform="translate(-.8 0)"/><path d="M12.9 6.2l-3.4 4.6h2.3l-1.2 3.4 3.6-4.8h-2.4l1.1-3.2z" fill="#006C4C"/></svg></div>
+      <h1>Nomi WA Agent</h1>
+      <p>Admin area</p>
+    </div>
+    <div class="auth-card" style="text-align:center">
+      <div class="pin-lock"><span class="material-symbols-outlined">lock</span></div>
+      <h2>Admin Panel</h2>
+      <p class="muted">This area is only for the owner. Enter the admin PIN to continue.</p>
+      <div class="pin-row" id="pinRow">
+        <input class="pin-box" type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="PIN digit 1">
+        <input class="pin-box" type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="PIN digit 2">
+        <input class="pin-box" type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="PIN digit 3">
+        <input class="pin-box" type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="PIN digit 4">
+        <input class="pin-box" type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="PIN digit 5">
+        <input class="pin-box" type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="PIN digit 6">
+        <input class="pin-box" type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="PIN digit 7">
+        <input class="pin-box" type="password" inputmode="numeric" autocomplete="off" maxlength="1" aria-label="PIN digit 8">
+      </div>
+      <p class="pin-err hidden" id="pinErr"></p>
+      <div style="height:14px"></div>
+      <button type="button" class="btn block" id="pinUnlockBtn">Unlock admin panel</button>
+      <p class="auth-switch"><a href="#" id="pinBack">← Back to dashboard</a></p>
+      <p class="pin-note">The panel locks again automatically when you leave it.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ======================= ADMIN PANEL VIEW ======================= -->
+<div id="view-admin" class="hidden">
+  <div class="admin-wrap">
+    <div class="admin-top">
+      <div class="admin-top-l">
+        <button class="hbtn" id="adminBackBtn" type="button" aria-label="Back to dashboard" title="Back to dashboard"><span class="material-symbols-outlined">arrow_back</span></button>
+        <h1>Admin Panel</h1>
+      </div>
+      <div class="admin-top-r">
+        <button class="abtn" id="adminRefreshBtn" type="button">Refresh</button>
+        <button class="abtn" id="adminLockBtn" type="button">Lock panel</button>
+      </div>
+    </div>
+
+    <div class="astats">
+      <div class="astat"><div class="n" id="astatUsers">—</div><div class="t">Total users</div></div>
+      <div class="astat"><div class="n" id="astatAgents">—</div><div class="t">Total agents</div></div>
+      <div class="astat"><div class="n green" id="astatLive">—</div><div class="t">Agents live now</div></div>
+      <div class="astat"><div class="n" id="astatMsgs">—</div><div class="t">Messages handled</div></div>
+    </div>
+
+    <div class="card dash">
+      <h3>Users &amp; agents</h3>
+      <p class="hint" style="margin-bottom:12px">Live status of every account — use the buttons on a user for actions.</p>
+      <input type="text" id="adminSearch" placeholder="Search name, email or number…" autocomplete="off">
+      <div id="adminUsers"><p class="muted" style="padding:12px 0">Loading…</p></div>
+    </div>
+
+    <div class="card dash">
+      <h3>Announcement</h3>
+      <p class="hint" style="margin-bottom:12px">Shown on every user's dashboard.</p>
+      <textarea id="adminAnnText" rows="2" placeholder="Write an announcement for all users…"></textarea>
+      <button class="btn block" id="adminAnnPost" type="button" style="margin-top:10px">Post announcement</button>
+      <div id="adminAnnList"></div>
+    </div>
+
+    <div class="card dash">
+      <h3>System</h3>
+      <div id="adminSystem"><p class="muted">Loading…</p></div>
     </div>
   </div>
 </div>
@@ -1297,6 +1415,15 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
       <button class="btn secondary" id="logoutStayBtn" type="button">Stay logged in</button>
       <button class="btn danger" id="logoutConfirmBtn" type="button">Log out &amp; disconnect</button>
     </div>
+  </div>
+</div>
+
+<!-- ======================= ADMIN ACTION MODAL ======================= -->
+<div id="adminOverlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="amodalTitle">
+  <div class="logout-card">
+    <h3 id="amodalTitle">—</h3>
+    <div class="amodal-body" id="amodalBody"></div>
+    <div class="btn-row" id="amodalActions" style="margin-top:18px"></div>
   </div>
 </div>
 
@@ -1491,11 +1618,19 @@ async function api(path, opts = {}) {
 }
 
 /* ---------------- view switching ---------------- */
+let currentView = 'landing';
 function show(view) {
   if (view === 'landing' && window.__APP_MODE) view = 'auth';
+  // Leaving the admin panel locks it again (the mock's promise: "The
+  // panel locks again automatically when you leave it") — fire-and-
+  // forget, raw fetch so a failure can never disturb the navigation.
+  if (currentView === 'admin' && view !== 'admin' && typeof adminAutoLock === 'function') adminAutoLock();
+  currentView = view;
   $('view-landing').classList.toggle('hidden', view !== 'landing');
   $('view-auth').classList.toggle('hidden', view !== 'auth');
   $('view-dashboard').classList.toggle('hidden', view !== 'dashboard');
+  $('view-admin-pin').classList.toggle('hidden', view !== 'admin-pin');
+  $('view-admin').classList.toggle('hidden', view !== 'admin');
   window.scrollTo(0, 0);
   if (view !== 'dashboard') stopPolling();
 }
@@ -2958,53 +3093,275 @@ $('announceBar').addEventListener('click', (e) => {
   try { localStorage.setItem('nomi_dismissed_ann', JSON.stringify(dismissed)); } catch { /* ignore */ }
   loadAnnouncements();
 });
-function renderAnnList(list) {
-  $('annList').innerHTML = list.length
-    ? list.map((a) => '<div class="rule"><div style="flex:1">' + esc(a.text) + '</div><span class="x" data-del-ann="' + esc(a.id) + '" title="Delete">✕</span></div>').join('')
-    : '<p class="hint">No announcements.</p>';
-}
-/* The admin PIN is held only in this page variable — never in localStorage.
-   Unlocking marks the server-side session, so it lasts until logout/expiry. */
-let adminPin = '';
-function showAdminLocked() {
-  $('adminUnlock').classList.remove('hidden');
-  $('adminMain').classList.add('hidden');
-}
-function showAdminMain() {
-  $('adminUnlock').classList.add('hidden');
-  $('adminMain').classList.remove('hidden');
-}
-async function loadAdmin() {
+/* ---------------- admin page (PIN gate + panel) ----------------
+   The admin tools live on their own views (#view-admin-pin and
+   #view-admin). The Settings card is only a launcher. Unlock state is
+   the server-side session flag (POST /api/admin/unlock with the PIN);
+   leaving the panel view locks it again via POST /api/admin/lock —
+   see the hook in show(). The PIN itself is never stored anywhere. */
+let adminData = null;
+function loadAdmin() {
+  // Settings launcher visibility only — the panel itself loads on open.
   if (!user || !user.isAdmin) { $('adminCard').classList.add('hidden'); return; }
   $('adminCard').classList.remove('hidden');
+}
+function adminAutoLock() {
+  try {
+    fetch(API() + '/api/admin/lock', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+      body: '{}',
+    }).catch(() => {});
+  } catch { /* ignore */ }
+}
+async function openAdmin() {
   try {
     const d = await api('/api/admin/overview');
-    showAdminMain();
-    const t = d.totals || {};
-    $('adminBody').innerHTML =
-      '<p class="muted" style="margin-bottom:8px">' + (t.users || 0) + ' users · ' + (t.agents || 0) + ' agents · ' + (t.messages || 0) + ' messages total</p>' +
-      (d.users || []).map((u) =>
-        '<div class="kv"><div class="g"><b>' + esc(u.name) + '</b><span class="muted">' + esc(u.email) + ' · joined ' + esc(new Date(u.createdAt).toLocaleDateString([], { day: 'numeric', month: 'short' })) + (u.verified ? ' · verified' : ' · unverified') + '</span></div>' +
-        '<span class="rtag' + (u.agentStatus === 'connected' ? ' g' : '') + '">' + esc(u.agentStatus) + '</span><span class="muted">' + (u.messages || 0) + ' msgs</span></div>'
-      ).join('');
-    renderAnnList(d.announcements || []);
+    renderAdminPanel(d);
+    show('admin');
   } catch (err) {
-    // Locked admin (PIN not yet entered for this session) → show the PIN form.
-    if (err && err.data && err.data.locked) { showAdminLocked(); return; }
-    /* ignore other errors */
+    if (err && err.data && err.data.locked) {
+      resetPinBoxes();
+      show('admin-pin');
+      const b = document.querySelector('.pin-box');
+      if (b) setTimeout(() => b.focus(), 60);
+      return;
+    }
+    toast((err && err.message) || 'Could not open the admin panel', true);
   }
 }
-$('adminUnlockBtn').addEventListener('click', async () => {
-  adminPin = $('adminPin').value;
-  if (!adminPin) { toast('Enter the admin PIN first', true); return; }
+$('adminOpenBtn').addEventListener('click', openAdmin);
+
+/* ----- PIN gate ----- */
+let pinBusy = false;
+function pinBoxes() { return Array.from(document.querySelectorAll('.pin-box')); }
+function resetPinBoxes() { pinBoxes().forEach((b) => { b.value = ''; }); $('pinErr').classList.add('hidden'); }
+function pinError(msg) {
+  const e = $('pinErr');
+  e.textContent = msg;
+  e.classList.remove('hidden');
+  const row = $('pinRow');
+  row.classList.remove('shake'); void row.offsetWidth; row.classList.add('shake');
+  pinBoxes().forEach((b) => { b.value = ''; });
+  const first = pinBoxes()[0]; if (first) first.focus();
+}
+async function submitPin() {
+  if (pinBusy) return;
+  const pin = pinBoxes().map((b) => b.value).join('');
+  if (pin.length < 8) { pinError('Enter the full 8-digit PIN'); return; }
+  pinBusy = true;
   try {
-    await api('/api/admin/unlock', { method: 'POST', body: JSON.stringify({ pin: adminPin }) });
-    $('adminPin').value = '';
+    await api('/api/admin/unlock', { method: 'POST', body: JSON.stringify({ pin }) });
+    const d = await api('/api/admin/overview');
+    resetPinBoxes();
+    renderAdminPanel(d);
+    show('admin');
     toast('Admin unlocked');
-    loadAdmin();
+  } catch (err) { pinError((err && err.message) || 'Incorrect admin PIN'); }
+  pinBusy = false;
+}
+pinBoxes().forEach((box, i, arr) => {
+  box.addEventListener('input', () => {
+    box.value = box.value.replace(/\D/g, '').slice(-1);
+    if (box.value && i < arr.length - 1) arr[i + 1].focus();
+    if (arr.every((b) => b.value)) submitPin();
+  });
+  box.addEventListener('keydown', (e) => {
+    if (e.key === 'Backspace' && !box.value && i > 0) { e.preventDefault(); arr[i - 1].focus(); }
+    if (e.key === 'Enter') { e.preventDefault(); submitPin(); }
+  });
+  box.addEventListener('paste', (e) => {
+    e.preventDefault();
+    const text = ((e.clipboardData || window.clipboardData).getData('text') || '').replace(/\D/g, '').slice(0, 8);
+    text.split('').forEach((ch, j) => { if (arr[j]) arr[j].value = ch; });
+    if (text.length === 8) { submitPin(); return; }
+    const next = arr[Math.min(text.length, 7)];
+    if (next) next.focus();
+  });
+});
+$('pinUnlockBtn').addEventListener('click', submitPin);
+$('pinBack').addEventListener('click', (e) => { e.preventDefault(); enterDashboard(); });
+
+/* ----- panel ----- */
+function chipFor(status) {
+  switch (status) {
+    case 'connected': return ['live', 'LIVE'];
+    case 'awaiting_pairing': case 'pairing': case 'starting': case 'connecting': return ['pair', 'PAIRING'];
+    case 'error': case 'failed': return ['fail', 'FAILED'];
+    case 'logged_out': return ['out', 'LOGGED OUT'];
+    case 'stopped': return ['stop', 'STOPPED'];
+    default: return ['out', 'NO AGENT'];
+  }
+}
+/* (server uptime is formatted with the existing fmtUptime() helper) */
+function renderAdminPanel(d) {
+  adminData = d;
+  const t = d.totals || {};
+  $('astatUsers').textContent = t.users ?? 0;
+  $('astatAgents').textContent = t.agents ?? 0;
+  $('astatLive').textContent = t.agentsLive ?? 0;
+  $('astatMsgs').textContent = t.messages ?? 0;
+  renderAdminUsers();
+  renderAdminAnn(d.announcements || []);
+  const s = d.system || {};
+  $('adminSystem').innerHTML =
+    '<div class="asys"><span>Server</span><span class="ok">Online</span></div>' +
+    '<div class="asys"><span>Server uptime</span><b>' + esc(fmtUptime(s.serverUptimeSeconds || 0)) + '</b></div>' +
+    '<div class="asys"><span>Agents connected</span><b>' + (s.agentsConnected || 0) + ' of ' + (s.agentsTotal || 0) + '</b></div>' +
+    '<div class="asys"><span>WhatsApp version in use</span><b>' + esc(s.waVersionInUse || '—') + '</b></div>';
+}
+function renderAdminUsers() {
+  if (!adminData) return;
+  const q = ($('adminSearch').value || '').trim().toLowerCase();
+  const list = (adminData.users || []).filter((u) => !q || [u.name, u.email, u.waNumber].some((v) => String(v || '').toLowerCase().includes(q)));
+  $('adminUsers').innerHTML = list.length ? list.map((u) => {
+    const chip = chipFor(u.agentStatus);
+    const sub = [u.waNumber ? '+' + u.waNumber : (u.email || ''), (u.credits ?? 0) + ' credits', 'joined ' + new Date(u.createdAt).toLocaleDateString([], { day: 'numeric', month: 'short' })].filter(Boolean).join(' · ');
+    return '<div class="auser"><div class="aava' + (u.agentStatus === 'connected' ? '' : ' grey') + '">' + esc(initials(u.name, u.waNumber || u.email)) + '</div>' +
+      '<div class="ainfo"><div class="anm">' + esc(u.name || '—') + '</div><div class="asub">' + esc(sub) + '</div>' +
+      '<div class="aacts"><button class="abtn green" data-admin-credits="' + esc(u.id) + '" type="button">+ Credits</button>' +
+      '<button class="abtn" data-admin-restart="' + esc(u.id) + '" type="button">Restart agent</button>' +
+      '<button class="abtn" data-admin-sessions="' + esc(u.id) + '" type="button">Sessions</button></div></div>' +
+      '<span class="achip ' + chip[0] + '">' + chip[1] + '</span></div>';
+  }).join('') : '<p class="muted" style="padding:12px 0">No users match your search.</p>';
+}
+async function refreshAdminPanel() {
+  try {
+    const d = await api('/api/admin/overview');
+    renderAdminPanel(d);
+  } catch (err) {
+    if (err && err.data && err.data.locked) { resetPinBoxes(); show('admin-pin'); return; }
+    toast((err && err.message) || 'Could not refresh the admin panel', true);
+  }
+}
+$('adminSearch').addEventListener('input', renderAdminUsers);
+$('adminRefreshBtn').addEventListener('click', refreshAdminPanel);
+$('adminBackBtn').addEventListener('click', () => enterDashboard());
+$('adminLockBtn').addEventListener('click', async () => {
+  try { await api('/api/admin/lock', { method: 'POST', body: '{}' }); } catch { /* already locked */ }
+  toast('Admin panel locked');
+  enterDashboard();
+});
+$('adminUsers').addEventListener('click', async (e) => {
+  const cBtn = e.target.closest('[data-admin-credits]');
+  const rBtn = e.target.closest('[data-admin-restart]');
+  const sBtn = e.target.closest('[data-admin-sessions]');
+  if (cBtn) { openCreditsModal(cBtn.getAttribute('data-admin-credits')); return; }
+  if (sBtn) { openSessionsModal(sBtn.getAttribute('data-admin-sessions')); return; }
+  if (rBtn) {
+    const id = rBtn.getAttribute('data-admin-restart');
+    const u = ((adminData && adminData.users) || []).find((x) => x.id === id);
+    if (!confirm('Restart ' + (u ? (u.name || 'this user') : 'this user') + "'s agent?")) return;
+    rBtn.disabled = true;
+    try {
+      const d = await api('/api/admin/users/' + encodeURIComponent(id) + '/restart-agent', { method: 'POST', body: '{}' });
+      toast(d.note ? d.note : 'Agent restarted — status: ' + d.status);
+      refreshAdminPanel();
+    } catch (err) { toast(err.message, true); }
+    rBtn.disabled = false;
+  }
+});
+
+/* ----- panel announcements ----- */
+function renderAdminAnn(list) {
+  $('adminAnnList').innerHTML = list.length
+    ? list.map((a) => '<div class="rule"><div style="flex:1">' + esc(a.text) + '</div><span class="x" data-del-ann="' + esc(a.id) + '" title="Delete">✕</span></div>').join('')
+    : '<p class="hint" style="margin-top:10px">No announcements.</p>';
+}
+$('adminAnnPost').addEventListener('click', async () => {
+  const text = $('adminAnnText').value.trim();
+  if (!text) { toast('Type the announcement first', true); return; }
+  try {
+    const d = await api('/api/admin/announcements', { method: 'POST', body: JSON.stringify({ text }) });
+    $('adminAnnText').value = '';
+    if (adminData) adminData.announcements = d.announcements || [];
+    renderAdminAnn(d.announcements || []);
+    loadAnnouncements();
+    toast('Announcement published');
   } catch (err) { toast(err.message, true); }
 });
-$('adminPin').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('adminUnlockBtn').click(); } });
+$('adminAnnList').addEventListener('click', async (e) => {
+  const id = e.target.getAttribute('data-del-ann');
+  if (!id) return;
+  try {
+    const d = await api('/api/admin/announcements/' + encodeURIComponent(id), { method: 'DELETE' });
+    if (adminData) adminData.announcements = d.announcements || [];
+    renderAdminAnn(d.announcements || []);
+    loadAnnouncements();
+  } catch (err) { toast(err.message, true); }
+});
+
+/* ----- admin action modal (credits / sessions) ----- */
+let amodalUserId = null;
+function openAdminModal(title, bodyHtml, actionsHtml) {
+  $('amodalTitle').textContent = title;
+  $('amodalBody').innerHTML = bodyHtml;
+  $('amodalActions').innerHTML = actionsHtml || '<button class="btn secondary" data-amodal-close type="button">Close</button>';
+  $('adminOverlay').classList.remove('hidden');
+}
+function closeAdminModal() { $('adminOverlay').classList.add('hidden'); amodalUserId = null; }
+function openCreditsModal(uid) {
+  const u = ((adminData && adminData.users) || []).find((x) => x.id === uid);
+  if (!u) return;
+  amodalUserId = uid;
+  openAdminModal('Grant credits',
+    '<p>Grant credits to <b style="color:var(--ink)">' + esc(u.name || 'user') + '</b>. Current balance: <b style="color:var(--ink)" id="amodalCreditsBal">' + (u.credits ?? 0) + '</b> credits.</p>' +
+    '<div class="credit-presets"><button class="abtn green" data-credit-amount="50" type="button">+50</button><button class="abtn green" data-credit-amount="150" type="button">+150</button></div>' +
+    '<div class="inline-row" style="margin-top:0"><input type="number" id="amodalCreditCustom" class="grow" min="1" max="100000" step="1" placeholder="Custom amount"><button class="btn small" id="amodalCreditCustomBtn" type="button">Grant</button></div>',
+    '<button class="btn secondary" data-amodal-close type="button">Close</button>');
+}
+async function grantCredits(uid, amount) {
+  if (!uid || !amount) return;
+  try {
+    const d = await api('/api/admin/users/' + encodeURIComponent(uid) + '/credits', { method: 'POST', body: JSON.stringify({ amount }) });
+    const u = ((adminData && adminData.users) || []).find((x) => x.id === uid);
+    if (u) { u.credits = d.credits; if (u.plan) u.plan.credits = d.credits; }
+    renderAdminUsers();
+    const bal = $('amodalCreditsBal'); if (bal) bal.textContent = d.credits;
+    toast('+' + amount + ' credits granted — new balance: ' + d.credits);
+  } catch (err) { toast(err.message, true); }
+}
+async function openSessionsModal(uid) {
+  const u = ((adminData && adminData.users) || []).find((x) => x.id === uid);
+  amodalUserId = uid;
+  openAdminModal('Sessions', '<p class="muted">Loading…</p>', '<button class="btn secondary" data-amodal-close type="button">Close</button>');
+  try {
+    const d = await api('/api/admin/users/' + encodeURIComponent(uid) + '/sessions');
+    if (amodalUserId !== uid) return; // the modal has moved on meanwhile
+    const list = d.sessions || [];
+    const rows = list.length ? list.map((sx) =>
+      '<div class="kv"><div class="g"><b>Session</b><span class="muted">' + esc(relTime(sx.createdAt)) + (sx.userAgent ? ' · ' + esc(String(sx.userAgent).slice(0, 60)) : '') + '</span></div>' +
+      '<button class="abtn danger" data-amodal-revoke="' + esc(sx.id) + '" type="button">Revoke</button></div>'
+    ).join('') : '<p class="muted">No active sessions.</p>';
+    openAdminModal((u ? (u.name || 'User') : 'User') + ' — sessions', rows,
+      (list.length ? '<button class="btn danger" id="amodalRevokeAll" type="button">Revoke all</button>' : '') + '<button class="btn secondary" data-amodal-close type="button">Close</button>');
+  } catch (err) { toast(err.message, true); closeAdminModal(); }
+}
+async function revokeAdminSession(uid, sid) {
+  if (!uid) return;
+  try {
+    await api('/api/admin/users/' + encodeURIComponent(uid) + '/revoke-sessions', { method: 'POST', body: JSON.stringify(sid ? { sid } : {}) });
+    toast(sid ? 'Session revoked' : 'All sessions revoked');
+    if (sid) openSessionsModal(uid); else closeAdminModal();
+  } catch (err) { toast(err.message, true); }
+}
+$('adminOverlay').addEventListener('click', (e) => {
+  if (e.target === $('adminOverlay') || e.target.closest('[data-amodal-close]')) { closeAdminModal(); return; }
+  const preset = e.target.closest('[data-credit-amount]');
+  if (preset) { grantCredits(amodalUserId, Number(preset.getAttribute('data-credit-amount'))); return; }
+  if (e.target.closest('#amodalCreditCustomBtn')) {
+    const v = parseInt(($('amodalCreditCustom') || {}).value, 10);
+    if (!v || v < 1) { toast('Enter a valid amount', true); return; }
+    grantCredits(amodalUserId, v);
+    return;
+  }
+  const rev = e.target.closest('[data-amodal-revoke]');
+  if (rev) { revokeAdminSession(amodalUserId, rev.getAttribute('data-amodal-revoke')); return; }
+  if (e.target.closest('#amodalRevokeAll')) { revokeAdminSession(amodalUserId, null); }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('adminOverlay').classList.contains('hidden')) closeAdminModal();
+});
 async function loadMe() {
   try {
     const d = await api('/api/me');
@@ -3018,26 +3375,8 @@ async function loadMe() {
   } catch { /* ignore */ }
   loadAdmin();
 }
-$('annAddBtn').addEventListener('click', async () => {
-  const text = $('annText').value.trim();
-  if (!text) { toast('Type the announcement first', true); return; }
-  try {
-    const d = await api('/api/admin/announcements', { method: 'POST', body: JSON.stringify({ text }) });
-    $('annText').value = '';
-    renderAnnList(d.announcements || []);
-    loadAnnouncements();
-    toast('Announcement published');
-  } catch (err) { toast(err.message, true); }
-});
-$('annList').addEventListener('click', async (e) => {
-  const id = e.target.getAttribute('data-del-ann');
-  if (!id) return;
-  try {
-    const d = await api('/api/admin/announcements/' + encodeURIComponent(id), { method: 'DELETE' });
-    renderAnnList(d.announcements || []);
-    loadAnnouncements();
-  } catch (err) { toast(err.message, true); }
-});
+/* (Announcements are managed from the admin panel now — see the admin
+   page section above. The dashboard banner itself is loadAnnouncements.) */
 
 /* ---------------- v3: second number (WhatsApp number selector) ---------------- */
 /* Last known agent payload per slot: undefined = not fetched yet, null = no agent. */

@@ -16,7 +16,7 @@ import makeWASocket, {
 } from '@whiskeysockets/baileys';
 import { getReply, transcribeVoiceNote, describeImage, summarizeText, aiMode } from './ai.js';
 
-const FALLBACK_VERSION = [2, 3000, 1056491763];
+export const FALLBACK_VERSION = [2, 3000, 1056491763];
 const digits = (jid = '') => String(jid).split('@')[0].split(':')[0].replace(/\D/g, '');
 // Short, single-line reason text for console lifecycle logs (see clog()).
 const clogReason = (e) => String((e && e.message) || e || 'unknown').replace(/[\r\n]+/g, ' ').slice(0, 120);
@@ -185,6 +185,15 @@ export class AgentInstance {
     const f = this.fetchedVersion;
     if (Array.isArray(f) && f.join('.') !== FALLBACK_VERSION.join('.')) list.push(f);
     return list;
+  }
+
+  // The WA client version this instance is currently connecting with
+  // (the candidate versionIndex points at — after a successful open
+  // that is the version that worked, since it stays pinned). Used by
+  // the admin overview's system card.
+  waVersion() {
+    const c = this.versionCandidates();
+    return c[Math.min(this.versionIndex, c.length - 1)].join('.');
   }
 
   // Reconnect scheduling with the rejection handled — a floating connect()

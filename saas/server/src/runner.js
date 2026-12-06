@@ -17,7 +17,7 @@ import makeWASocket, {
 } from '@whiskeysockets/baileys';
 import QRCode from 'qrcode';
 import pino from 'pino';
-import { AgentInstance, parseNumberList, normalizeNumber } from './agent.js';
+import { AgentInstance, parseNumberList, normalizeNumber, FALLBACK_VERSION } from './agent.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.join(HERE, '..', '..', 'web');
@@ -245,6 +245,15 @@ function ensurePlan(user) {
   }
   if (!Array.isArray(user.plan.adGrants)) user.plan.adGrants = [];
   return user.plan;
+}
+// Read-only plan snapshot for the admin overview: reports the stored
+// balance (or the new-user defaults when no plan exists yet) WITHOUT
+// initialising or persisting anything — an admin merely VIEWING the
+// panel must never mutate a user's plan.
+function peekPlan(user) {
+  const p = user && user.plan && typeof user.plan === 'object' && typeof user.plan.credits === 'number' ? user.plan : null;
+  if (!p) return { credits: PLAN_ALLOTMENT, subActive: false, subExpiresAt: 0 };
+  return { credits: p.credits, subActive: (p.subExpiresAt || 0) > Date.now(), subExpiresAt: p.subExpiresAt || 0 };
 }
 function adsUsedThisWeek(plan) {
   const cutoff = Date.now() - WEEK_MS;
@@ -1126,21 +1135,96 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true });
       }
       if (!adminUnlocked(auth)) return sendJson(res, 403, { error: 'Admin is locked — enter the admin PIN to unlock it', locked: true });
+      // Lock: clears THIS session's adminUnlocked flag (the unlock state
+      // lives on the session record — see /api/admin/unlock). The web
+      // panel calls this from its Lock button and automatically whenever
+      // the admin view is left, so the PIN is needed again next time.
+      if (p === '/api/admin/lock' && req.method === 'POST') {
+        const sess = sessionOf(auth);
+        if (sess && sess.adminUnlocked) { sess.adminUnlocked = false; saveUsers(); }
+        return sendJson(res, 200, { ok: true, locked: true });
+      }
       if (p === '/api/admin/overview' && req.method === 'GET') {
+        let agentsLive = 0, waVersionInUse = null;
+        for (const inst of instances.values()) {
+          if (inst.status === 'connected') { agentsLive++; if (!waVersionInUse) waVersionInUse = inst.waVersion(); }
+        }
         const list = users.map((u) => {
-          let hasAgent = false, status = 'none', messages = 0;
+          let hasAgent = false, status = 'none', messages = 0, lastConnectedAt = 0;
           for (const slot of SLOT_KEYS) {
             const rec = getRec(u.id, slot);
             if (!rec) continue;
             hasAgent = true;
             const inst = instances.get(`${u.id}:${slot}`);
-            if (inst) { messages += inst.counters.messagesReceived || 0; if (slot === 1) status = inst.status; }
+            if (inst) { messages += inst.counters.messagesReceived || 0; if (slot === 1) { status = inst.status; lastConnectedAt = inst.v2.lastConnectedAt || 0; } }
             else if (slot === 1) status = 'stopped';
           }
-          return { name: u.name, email: u.email, createdAt: u.createdAt, verified: !!u.emailVerified, hasAgent, agentStatus: status, messages };
+          const plan = peekPlan(u);
+          return {
+            id: u.id, name: u.name, email: u.email, waNumber: u.waNumber || null, createdAt: u.createdAt, verified: !!u.emailVerified,
+            hasAgent, agentStatus: status, messages, lastConnectedAt,
+            credits: plan.credits, plan: { credits: plan.credits, subActive: plan.subActive, subExpiresAt: plan.subExpiresAt },
+          };
         });
         const totalAgents = list.filter((x) => x.hasAgent).length;
-        return sendJson(res, 200, { users: list, totals: { users: list.length, agents: totalAgents, messages: list.reduce((n, x) => n + x.messages, 0) }, announcements });
+        return sendJson(res, 200, {
+          users: list,
+          totals: { users: list.length, agents: totalAgents, agentsLive, messages: list.reduce((n, x) => n + x.messages, 0) },
+          system: {
+            serverUptimeSeconds: Math.floor(process.uptime()),
+            agentsConnected: agentsLive, agentsTotal: totalAgents,
+            waVersionInUse: waVersionInUse || FALLBACK_VERSION.join('.'),
+          },
+          announcements,
+        });
+      }
+      // ----- per-user admin actions -----
+      const userAction = p.match(/^\/api\/admin\/users\/([^/]+)\/(credits|restart-agent|sessions|revoke-sessions)$/);
+      if (userAction) {
+        const target = users.find((u) => u.id === decodeURIComponent(userAction[1]));
+        if (!target) return sendJson(res, 404, { error: 'User not found' });
+        const action = userAction[2];
+        if (action === 'credits' && req.method === 'POST') {
+          const { amount } = await readBody(req);
+          const n = typeof amount === 'number' ? amount : Number(amount);
+          if (!Number.isInteger(n) || n < 1 || n > 100000) return sendJson(res, 400, { error: 'Amount must be a whole number between 1 and 100000' });
+          const plan = ensurePlan(target);
+          plan.credits += n;
+          saveUsers();
+          return sendJson(res, 200, { ok: true, credits: plan.credits });
+        }
+        if (action === 'restart-agent' && req.method === 'POST') {
+          const rec = getRec(target.id, 1);
+          if (!rec) return sendJson(res, 404, { error: 'This user has no agent' });
+          const inst = instances.get(`${target.id}:1`);
+          // A logout-parked agent stays parked: unlike the owner's own
+          // Restart button (an explicit re-link), an admin restart must
+          // never resurrect a WhatsApp session the user ended.
+          if (rec.loggedOut) return sendJson(res, 200, { ok: true, status: inst ? inst.status : 'logged_out', note: 'Agent is logged out — it stays parked until the user re-links WhatsApp.' });
+          if (inst) await inst.restart(); else startInstance(target.id, 1);
+          const after = instances.get(`${target.id}:1`);
+          return sendJson(res, 200, { ok: true, status: after ? after.status : 'stopped' });
+        }
+        if (action === 'sessions' && req.method === 'GET') {
+          // Same shape as GET /api/me/sessions; `current` is always
+          // false here — these are another user's sessions, not the
+          // admin's own.
+          const list = (target.sessions || []).map((s) => ({ id: s.sid, createdAt: s.createdAt, userAgent: s.userAgent || '', current: false }));
+          return sendJson(res, 200, { sessions: list.reverse() });
+        }
+        if (action === 'revoke-sessions' && req.method === 'POST') {
+          const { sid } = await readBody(req);
+          if (sid) {
+            target.deniedSids = [...(target.deniedSids || []), String(sid)];
+            target.sessions = (target.sessions || []).filter((s) => s.sid !== sid);
+            saveUsers();
+            return sendJson(res, 200, { ok: true, revoked: 1 });
+          }
+          target.tokenVersion = (target.tokenVersion || 0) + 1;
+          target.sessions = []; target.deniedSids = [];
+          saveUsers();
+          return sendJson(res, 200, { ok: true, revoked: 'all' });
+        }
       }
       if (p === '/api/admin/announcements' && req.method === 'POST') {
         const { text } = await readBody(req);
