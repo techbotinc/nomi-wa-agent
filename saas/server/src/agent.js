@@ -14,6 +14,42 @@ const digits = (jid = '') => String(jid).split('@')[0].split(':')[0].replace(/\D
 // Short, single-line reason text for console lifecycle logs (see clog()).
 const clogReason = (e) => String((e && e.message) || e || 'unknown').replace(/[\r\n]+/g, ' ').slice(0, 120);
 
+// Pairing-code retry policy — shared by the agent flow (below) and the
+// pending-login flow (runner.js imports these). A rejected code request
+// must BACK OFF, not hammer: WhatsApp rate-limits the companion hello
+// (429 rate-overlimit), and stacked attempts (auth_qr rotations + retry
+// timer + reconnects all firing at once) keep that limit alive — on
+// 2026-12-07 every request from the production server was rejected
+// while three triggers raced each other. Ladder: 30s, 60s, 120s, 240s,
+// then capped at 300s; after 6 consecutive failures, a 15-minute
+// cooldown before the next attempt. PAIRING_CODE_RETRY_BASE_MS exists
+// only so the test harness can shrink the whole ladder proportionally.
+const CODE_RETRY_BASE_MS = Math.max(25, parseInt(process.env.PAIRING_CODE_RETRY_BASE_MS || '', 10) || 30000);
+export const PAIRING_CODE_RETRY = {
+  baseMs: CODE_RETRY_BASE_MS,
+  capMs: CODE_RETRY_BASE_MS * 10, // 300s at the production base
+  cooldownMs: CODE_RETRY_BASE_MS * 30, // 15 min at the production base
+  maxFailures: 6,
+};
+export function pairingCodeBackoffMs(failures, baseMs = PAIRING_CODE_RETRY.baseMs) {
+  const n = Math.max(1, failures | 0);
+  return Math.min(baseMs * 2 ** (n - 1), baseMs * 10);
+}
+// Console-safe reason for a rejected pairing-code request: the error's
+// numeric code/status when it carries one, else its name, else the
+// first 80 chars of its message — whitespace and '=' collapsed so the
+// greppable key=value log format survives. Never secret material: a
+// rejection means no code was issued, and success paths never log one.
+export function pairingFailReason(e) {
+  if (!e) return 'unknown';
+  let r = '';
+  const code = e.code ?? e.status ?? e.statusCode;
+  if (code !== undefined && code !== null && String(code).trim() !== '') r = String(code);
+  else if (e.name && e.name !== 'Error') r = String(e.name);
+  else r = String(e.message || e || 'unknown');
+  return r.replace(/[\s=]+/g, '_').slice(0, 80) || 'unknown';
+}
+
 export function normalizeNumber(v) {
   let d = String(v ?? '').replace(/\D/g, '');
   if (!d) return '';
@@ -126,6 +162,12 @@ export class AgentInstance {
     this.reconnectAttempts = 0;
     this.codeRequested = false;
     this.codeRetryTimer = null; // pairing-code retry timer (see schedulePairingCodeRetry)
+    this.codeInFlight = false; // a pairing-code request promise is pending (single-flight gate)
+    this.codeAttemptSeq = 0; // bumped to invalidate a late-settling request's bookkeeping
+    this.codeFailures = 0; // consecutive failed code requests (backoff ladder + cooldown)
+    this.codeNextAttemptAt = 0; // backoff gate: no new code request before this timestamp
+    this.codeCooldownUntil = 0; // cooldown gate after 6 straight failures (15 min)
+    this.codeTargetLogged = false; // console line naming the request's target number, once per client
     this.pending = new Map();
     this.greeted = new Set();
     this.lidMap = new Map();
@@ -542,7 +584,7 @@ export class AgentInstance {
     this.stopped = true;
     for (const jid of [...this.pending.keys()]) this.cancelPending(jid, 'agent is stopping', true);
     if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; }
-    this.clearPairingCodeRetry();
+    this.resetPairingCodeState();
     this.callEngine?.detach();
     const client = this.client;
     this.client = null;
@@ -593,7 +635,7 @@ export class AgentInstance {
     this.number = '';
     this.pairingCode = null;
     this.qrDataUrl = null;
-    this.codeRequested = false;
+    this.resetPairingCodeState();
     this.log('Agent disconnected (logout)');
     this.pushActivity('Agent disconnected (logout)');
     this.clog('logout', 'reason=manual');
@@ -605,7 +647,7 @@ export class AgentInstance {
     try { fs.rmSync(this.authDir, { recursive: true, force: true }); } catch { /* ignore */ }
     this.freshRetries = 0;
     this.reconnectAttempts = 0;
-    this.codeRequested = false;
+    this.resetPairingCodeState();
     this.log('Auth cleared — restarting for fresh pairing');
     this.clog('logout', 'reason=relink_wipe');
     this.startReason = 'relink';
@@ -754,65 +796,141 @@ export class AgentInstance {
     try { await this.client?.presence.sendChatstate(jid, { state: 'composing' }); } catch { /* presence is best-effort */ }
   }
 
-  // Ask zapo for a pairing code — once per client. The code arrives via
-  // the 'auth_pairing_code' event (and as this promise's value as a
-  // fallback). Only ever requested in response to an auth_qr /
-  // auth_pairing_required event: requesting at client-build time made
-  // the server reject with 401 and churn the code (Baileys-era lesson).
+  // Ask zapo for a pairing code. The code arrives via the
+  // 'auth_pairing_code' event (and as this promise's value as a
+  // fallback). SINGLE-FLIGHT: at most one request is ever in flight,
+  // however many triggers fire (auth_qr rotations, the retry timer,
+  // auth_pairing_required) — and a failure arms an exponential backoff
+  // gate (30s → 60s → 120s → 240s → 300s cap) that every trigger
+  // respects, with a 15-minute cooldown after 6 consecutive failures.
+  // Only ever requested in response to an auth_qr /
+  // auth_pairing_required event or the retry timer: requesting at
+  // client-build time made the server reject with 401 and churn the
+  // code (Baileys-era lesson).
   requestPairingCodeOnce(client, gen) {
-    if (this.codeRequested || !this.settings.pairingNumber) return;
+    if (!this.settings.pairingNumber) return;
+    if (gen !== this.clientGen || this.stopped || this.client !== client) return;
+    if (this.codeInFlight || this.pairingCode) return;
+    if (Date.now() < this.codeCooldownUntil || Date.now() < this.codeNextAttemptAt) {
+      // Backoff/cooldown gate: do not fire now — make sure the retry
+      // timer is armed for the moment the gate lifts.
+      this.schedulePairingCodeRetry(client, gen);
+      return;
+    }
+    this.codeInFlight = true;
     this.codeRequested = true;
+    const seq = ++this.codeAttemptSeq;
+    if (!this.codeTargetLogged) {
+      this.codeTargetLogged = true;
+      // Status only: WHICH number the request targets (the number
+      // already appears in the connected console lines — it is not a
+      // secret; the code VALUE is, and is never logged).
+      this.clog('pairing', `via=code_target number=${this.settings.pairingNumber}`);
+    }
     client.auth.requestPairingCode(this.settings.pairingNumber)
       .then((code) => {
+        if (seq !== this.codeAttemptSeq) return; // superseded while in flight
+        this.codeInFlight = false;
         if (gen !== this.clientGen || this.stopped) return;
-        if (code && !this.pairingCode) {
-          this.pairingCode = code;
-          this.clog('pairing', 'via=code');
-          this.log(`PAIRING CODE: ${code} — shown on the dashboard; enter it in WhatsApp > Linked Devices > Link with phone number`);
+        if (code) {
+          if (!this.pairingCode) {
+            this.pairingCode = code;
+            this.clog('pairing', 'via=code');
+            this.log(`PAIRING CODE: ${code} — shown on the dashboard; enter it in WhatsApp > Linked Devices > Link with phone number`);
+          }
+          this.notePairingCodeSuccess();
         } else if (!this.pairingCode) {
-          // Resolved without a code — count it as a failed attempt and
-          // let the retry timer below ask again.
-          this.codeRequested = false;
-          this.schedulePairingCodeRetry(client, gen);
+          // Resolved without a code — a failed attempt like any other.
+          this.clog('pairing', 'via=code_failed reason=no_code_returned');
+          this.notePairingCodeFailure(client, gen);
         }
       })
       .catch((e) => {
+        if (seq !== this.codeAttemptSeq) return; // superseded while in flight
+        this.codeInFlight = false;
         if (gen !== this.clientGen) return;
-        this.codeRequested = false;
-        this.log('Pairing code request failed:', e.message);
-        // Console-visible failure MARKER (status only — the reason,
-        // which can carry protocol detail, stays in the dashboard log
-        // above; the code value is never logged anywhere). Without this
-        // line a rejected request left the host logs completely silent
-        // while the dashboard showed no code (2026-12-07: the owner's
-        // agent never got a code after the zapo rebuild).
-        this.clog('pairing', 'via=code_failed');
-        this.schedulePairingCodeRetry(client, gen);
+        this.log('Pairing code request failed:', e && e.message);
+        // Console-visible failure WITH its reason (status only — the
+        // code value is never logged anywhere; a rejection means none
+        // was issued). Without the reason, WhatsApp's 429
+        // rate-overlimit is indistinguishable from a client-side bug
+        // in the host logs (2026-12-07: every request rejected, reason
+        // invisible outside the per-agent dashboard log).
+        this.clog('pairing', `via=code_failed reason=${pairingFailReason(e)}`);
+        this.notePairingCodeFailure(client, gen);
       });
   }
 
-  // A failed pairing-code request must not depend on the next auth_qr
-  // for its retry: zapo emits auth_qr only while QR refs rotate (6 refs
-  // ≈ 160s per connection, pair-device is sent once per connection), so
-  // once the refs run out, a rejected request — e.g. WhatsApp's 429
-  // rate-overlimit on the companion hello, which the owner's number hit
-  // repeatedly on 2026-12-07 — was never retried while the socket stayed
-  // open: the agent sat in awaiting_pairing with no code and no console
-  // trace. This timer keeps re-asking, gently (30s), for exactly as
-  // long as the agent is unregistered, in pairing state, and its number
-  // is known — the lab-proven triggers (first auth_qr, and
-  // auth_pairing_required forceManual) still fire first.
+  // A code was obtained (promise or auth_pairing_code event): the
+  // backoff ladder resets and no retry is needed while a code is held.
+  notePairingCodeSuccess() {
+    this.codeFailures = 0;
+    this.codeNextAttemptAt = 0;
+    this.codeCooldownUntil = 0;
+    this.clearPairingCodeRetry();
+  }
+
+  // Bookkeeping for one failed attempt: advance the backoff ladder and
+  // arm the retry timer. The 6th consecutive failure enters the
+  // 15-minute cooldown instead (logged once, when entered).
+  notePairingCodeFailure(client, gen) {
+    this.codeRequested = false;
+    this.codeFailures++;
+    if (this.codeFailures >= PAIRING_CODE_RETRY.maxFailures) {
+      this.codeFailures = 0;
+      this.codeCooldownUntil = Date.now() + PAIRING_CODE_RETRY.cooldownMs;
+      this.codeNextAttemptAt = this.codeCooldownUntil;
+      this.clog('pairing', 'via=code_cooldown');
+    } else {
+      this.codeNextAttemptAt = Date.now() + pairingCodeBackoffMs(this.codeFailures);
+    }
+    this.schedulePairingCodeRetry(client, gen);
+  }
+
+  // A connection close invalidates any in-flight code request: its
+  // promise may still settle, but its bookkeeping must not run — the
+  // next connection cycle starts its own attempt, and may ask at once.
+  // Backoff/cooldown state deliberately SURVIVES the close: the rate
+  // limit is per number, not per socket.
+  invalidatePairingCodeAttempt() {
+    this.codeAttemptSeq++;
+    this.codeInFlight = false;
+    this.codeRequested = false;
+    this.codeNextAttemptAt = 0;
+  }
+
+  // Full reset of the pairing-code retry state (stop, logout, repair,
+  // connection open): the next auth_qr may ask immediately.
+  resetPairingCodeState() {
+    this.clearPairingCodeRetry();
+    this.invalidatePairingCodeAttempt();
+    this.codeFailures = 0;
+    this.codeCooldownUntil = 0;
+    this.codeTargetLogged = false;
+  }
+
+  // The ONE retry timer per agent — re-armed (never duplicated) for
+  // the moment the current backoff/cooldown gate lifts. A failed
+  // request must not depend on the next auth_qr for its retry: zapo
+  // emits auth_qr only while QR refs rotate (6 refs ≈ 160s per
+  // connection), so once the refs run out this timer is the only thing
+  // that asks again — for exactly as long as the agent is unregistered,
+  // in pairing state, and its number is known. The lab-proven triggers
+  // (first auth_qr, auth_pairing_required forceManual) still fire
+  // first; they just have to respect the same gate.
   schedulePairingCodeRetry(client, gen) {
-    if (this.codeRetryTimer) return;
+    this.clearPairingCodeRetry();
+    const gate = Math.max(this.codeCooldownUntil, this.codeNextAttemptAt);
+    const delay = Math.max(0, gate - Date.now());
     this.codeRetryTimer = setTimeout(() => {
       this.codeRetryTimer = null;
       if (gen !== this.clientGen || this.stopped || this.client !== client) return;
-      if (this.status !== 'awaiting_pairing' || this.pairingCode) return;
+      if (this.status !== 'awaiting_pairing' || this.pairingCode || this.codeInFlight) return;
       let reg = false;
       try { reg = !!client.auth.getState(false)?.registered; } catch { /* ignore */ }
       if (reg) return;
       this.requestPairingCodeOnce(client, gen);
-    }, 30000);
+    }, delay);
     if (this.codeRetryTimer.unref) this.codeRetryTimer.unref();
   }
 
@@ -852,7 +970,14 @@ export class AgentInstance {
       fs.mkdirSync(this.authDir, { recursive: true });
       this.client = buildWaClient(z, { dir: this.authDir, sessionId: 'nomi-agent' });
       this.clientStale = false;
+      // Light reset for the fresh client: no request can be in flight
+      // on it yet, and its first attempt gets its own target line. The
+      // backoff/cooldown state is NOT reset here — it is per number,
+      // not per client (see invalidatePairingCodeAttempt).
       this.codeRequested = false;
+      this.codeInFlight = false;
+      this.codeAttemptSeq++;
+      this.codeTargetLogged = false;
     }
     const client = this.client;
     const gen = this.clientGen;
@@ -886,16 +1011,22 @@ export class AgentInstance {
       });
       client.on('auth_pairing_code', ({ code }) => {
         if (!live() || !code) return;
+        const fresh = !this.pairingCode;
         this.pairingCode = code;
         // Console gets the EVENT only — never the code value itself.
-        this.clog('pairing', 'via=code');
+        // (The request promise usually delivers the same code a moment
+        // later; only the first delivery is logged.)
+        if (fresh) this.clog('pairing', 'via=code');
         this.log(`PAIRING CODE: ${code} — shown on the dashboard; enter it in WhatsApp > Linked Devices > Link with phone number`);
+        this.notePairingCodeSuccess();
       });
       client.on('auth_pairing_required', ({ forceManual }) => {
         if (!live() || !forceManual) return;
         // QR budget exhausted / the code could not re-register after a
-        // reconnect: ask for a fresh code on this same client.
-        this.codeRequested = false;
+        // reconnect: ask for a fresh code on this same client. Any
+        // in-flight request is superseded — but the backoff/cooldown
+        // gate still applies to the new ask.
+        this.invalidatePairingCodeAttempt();
         this.pairingCode = null;
         this.requestPairingCodeOnce(client, gen);
       });
@@ -910,7 +1041,7 @@ export class AgentInstance {
         if (ev.status === 'open') {
           if (this.stopped) return;
           this.status = 'connected';
-          this.clearPairingCodeRetry();
+          this.resetPairingCodeState();
           let meJid = '';
           try { meJid = client.auth.getCurrentCredentials()?.meJid || ''; } catch { /* ignore */ }
           if (meJid) this.number = digits(meJid);
@@ -939,7 +1070,7 @@ export class AgentInstance {
           // client is single-shot after a logout: mark stale + wipe.
           this.clientStale = true;
           try { fs.rmSync(this.authDir, { recursive: true, force: true }); } catch { /* ignore */ }
-          this.codeRequested = false;
+          this.invalidatePairingCodeAttempt();
           this.pairingCode = null;
           this.qrDataUrl = null;
           this.status = 'awaiting_pairing';
@@ -954,7 +1085,7 @@ export class AgentInstance {
             if (this.freshRetries < 2) {
               this.freshRetries++;
               this.clientStale = true;
-              this.codeRequested = false;
+              this.invalidatePairingCodeAttempt();
               this.pairingCode = null;
               try { fs.rmSync(this.authDir, { recursive: true, force: true }); } catch { /* ignore */ }
               this.log('Session was invalid — auth cleared, fresh pairing starting (new code will appear on the dashboard)');
@@ -976,7 +1107,7 @@ export class AgentInstance {
           // tha. 405 bhi yahin ata hai jab recoverFromClientTooOld ki
           // androoni retry bhi nakam ho — agla connect updated version
           // ke sath dobara koshish karega.
-          this.codeRequested = false; // naye connect par fresh code ayega
+          this.invalidatePairingCodeAttempt(); // naye connect par fresh code ayega
           this.pairingCode = null;
           this.status = 'awaiting_pairing';
           this.clog('closed', `code=${code ?? '?'} action=pairing`);

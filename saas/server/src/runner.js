@@ -10,7 +10,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { setVapidDetails, sendNotification } from 'web-push';
 import QRCode from 'qrcode';
-import { AgentInstance, parseNumberList, normalizeNumber } from './agent.js';
+import { AgentInstance, parseNumberList, normalizeNumber, pairingFailReason, pairingCodeBackoffMs, PAIRING_CODE_RETRY } from './agent.js';
 import { CallEngine } from './callengine.js';
 import { loadZapo, buildWaClient, nodeOk, MIN_NODE_MAJOR } from './zapoclient.js';
 
@@ -738,6 +738,7 @@ function defaultAgentSettings(number) {
 //            token.
 async function promotePending(sess) {
   sess.state = 'connecting'; // status endpoint reports this as 'waiting'
+  if (sess.codeRetryTimer) { clearTimeout(sess.codeRetryTimer); sess.codeRetryTimer = null; }
   const number = sess.number;
   try {
     let user = findUserByWa(number);
@@ -843,39 +844,95 @@ async function promotePending(sess) {
 // steps. zapo has no auto-reconnect, so the close handler re-calls
 // connectPending (which re-invokes client.connect() on the same client,
 // or builds a fresh one after a store wipe).
-// Same finite-trigger flaw as the agent flow (see AgentInstance
-// .schedulePairingCodeRetry): a rejected code request — e.g. WhatsApp's
-// 429 rate-overlimit on the companion hello — was retried only when
-// zapo happened to emit another auth_qr, and those stop once the QR
-// refs run out (~160s per connection), leaving the login screen
-// codeless until the session expired. Retry on a gentle timer instead,
-// for as long as this session is still waiting on the same client.
+// Same discipline as the agent flow (see AgentInstance
+// .requestPairingCodeOnce): SINGLE-FLIGHT requests, an exponential
+// backoff gate every trigger respects (30s → 60s → 120s → 240s → 300s
+// cap), and a 15-minute cooldown after 6 consecutive failures — a
+// rejected request (e.g. WhatsApp's 429 rate-overlimit on the companion
+// hello) must never be re-asked by the next auth_qr rotation a second
+// later, which is exactly how stacked attempts kept the production
+// rate limit alive on 2026-12-07. Failures are logged to the console
+// WITH their reason: a pending login has no dashboard log of its own,
+// so a silent catch left the operator blind. (The session's 10-minute
+// TTL usually expires before the ladder runs out — the ladder's job
+// here is to stop the hammering, not to outlive the session.)
+function notePendingCodeSuccess(sess) {
+  sess.codeFailures = 0;
+  sess.codeNextAttemptAt = 0;
+  sess.codeCooldownUntil = 0;
+  if (sess.codeRetryTimer) { clearTimeout(sess.codeRetryTimer); sess.codeRetryTimer = null; }
+}
+function notePendingCodeFailure(sess, client) {
+  sess.codeRequested = false;
+  sess.codeFailures++;
+  if (sess.codeFailures >= PAIRING_CODE_RETRY.maxFailures) {
+    sess.codeFailures = 0;
+    sess.codeCooldownUntil = Date.now() + PAIRING_CODE_RETRY.cooldownMs;
+    sess.codeNextAttemptAt = sess.codeCooldownUntil;
+    console.log(`[wa-login] number=${sess.number} event=pairing via=code_cooldown`);
+  } else {
+    sess.codeNextAttemptAt = Date.now() + pairingCodeBackoffMs(sess.codeFailures);
+  }
+  schedulePendingCodeRetry(sess, client);
+}
+// A close invalidates any in-flight request (its late settlement must
+// not run the bookkeeping); backoff/cooldown survive — the rate limit
+// is per number, not per socket.
+function invalidatePendingCodeAttempt(sess) {
+  sess.codeAttemptSeq++;
+  sess.codeInFlight = false;
+  sess.codeRequested = false;
+  sess.codeNextAttemptAt = 0;
+}
 function schedulePendingCodeRetry(sess, client) {
-  if (sess.codeRetryTimer) return;
+  if (sess.codeRetryTimer) { clearTimeout(sess.codeRetryTimer); sess.codeRetryTimer = null; }
+  const gate = Math.max(sess.codeCooldownUntil || 0, sess.codeNextAttemptAt || 0);
+  const delay = Math.max(0, gate - Date.now());
   sess.codeRetryTimer = setTimeout(() => {
     sess.codeRetryTimer = null;
     if (sess.state !== 'waiting' || sess.client !== client || sess.clientStale) return;
     requestPendingCode(sess, client);
-  }, 20000);
+  }, delay);
   if (sess.codeRetryTimer.unref) sess.codeRetryTimer.unref();
 }
 function requestPendingCode(sess, client) {
-  if (sess.codeRequested) return;
+  if (sess.codeRequested || sess.codeInFlight || sess.pairingCode) return;
+  if (sess.state !== 'waiting' || sess.client !== client) return;
+  if (Date.now() < (sess.codeCooldownUntil || 0) || Date.now() < (sess.codeNextAttemptAt || 0)) {
+    schedulePendingCodeRetry(sess, client);
+    return;
+  }
   sess.codeRequested = true;
+  sess.codeInFlight = true;
+  const seq = ++sess.codeAttemptSeq;
+  if (!sess.codeTargetLogged) {
+    sess.codeTargetLogged = true;
+    console.log(`[wa-login] number=${sess.number} event=pairing via=code_target number=${sess.number}`);
+  }
   client.auth.requestPairingCode(sess.number)
     .then((code) => {
+      if (seq !== sess.codeAttemptSeq) return; // superseded while in flight
+      sess.codeInFlight = false;
       if (sess.state !== 'waiting') return;
-      if (code && !sess.pairingCode) {
-        sess.pairingCode = code;
-        if (sess.onFirstCode) { const f = sess.onFirstCode; sess.onFirstCode = null; f(); }
+      if (code) {
+        if (!sess.pairingCode) {
+          sess.pairingCode = code;
+          if (sess.onFirstCode) { const f = sess.onFirstCode; sess.onFirstCode = null; f(); }
+        }
+        notePendingCodeSuccess(sess);
       } else if (!sess.pairingCode) {
-        sess.codeRequested = false;
-        schedulePendingCodeRetry(sess, client);
+        console.log(`[wa-login] number=${sess.number} event=pairing via=code_failed reason=no_code_returned`);
+        notePendingCodeFailure(sess, client);
       }
     })
-    .catch(() => {
+    .catch((e) => {
+      if (seq !== sess.codeAttemptSeq) return; // superseded while in flight
+      sess.codeInFlight = false;
       sess.codeRequested = false;
-      if (sess.state === 'waiting') schedulePendingCodeRetry(sess, client);
+      // Reason on the console (status only — a rejection means no code
+      // was issued, and code values are never logged).
+      console.log(`[wa-login] number=${sess.number} event=pairing via=code_failed reason=${pairingFailReason(e)}`);
+      if (sess.state === 'waiting') notePendingCodeFailure(sess, client);
     });
 }
 async function connectPending(sess) {
@@ -902,7 +959,12 @@ async function connectPending(sess) {
       fs.mkdirSync(sess.authDir, { recursive: true });
       sess.client = buildWaClient(z, { dir: sess.authDir, sessionId: 'nomi-login' });
       sess.clientStale = false;
+      // Light reset for the fresh client (backoff/cooldown survive —
+      // they are per number, not per client).
       sess.codeRequested = false;
+      sess.codeInFlight = false;
+      sess.codeAttemptSeq++;
+      sess.codeTargetLogged = false;
     }
     const client = sess.client;
     // Handlers are wired ONCE per client object — connectPending runs
@@ -918,10 +980,11 @@ async function connectPending(sess) {
         if (sess.state !== 'waiting' || !code) return;
         sess.pairingCode = code;
         if (sess.onFirstCode) { const f = sess.onFirstCode; sess.onFirstCode = null; f(); }
+        notePendingCodeSuccess(sess);
       });
       client.on('auth_pairing_required', ({ forceManual }) => {
         if (sess.state !== 'waiting' || !forceManual) return;
-        sess.codeRequested = false;
+        invalidatePendingCodeAttempt(sess);
         sess.pairingCode = null;
         requestPendingCode(sess, client);
       });
@@ -956,7 +1019,7 @@ async function connectPending(sess) {
             if (sess.freshRetries < 2) {
               sess.freshRetries++;
               sess.clientStale = true;
-              sess.codeRequested = false;
+              invalidatePendingCodeAttempt(sess);
               sess.pairingCode = null;
               try { fs.rmSync(sess.authDir, { recursive: true, force: true }); } catch { /* ignore */ }
               setTimeout(() => connectPending(sess).catch(() => {}), 2000);
@@ -966,7 +1029,7 @@ async function connectPending(sess) {
             return;
           }
           // --- Pairing ka intezar: QR-cycle closes nakami NAHI hoti ---
-          sess.codeRequested = false; // naye connect par fresh code ayega
+          invalidatePendingCodeAttempt(sess); // naye connect par fresh code ayega
           sess.pairingCode = null;
           setTimeout(() => connectPending(sess).catch(() => {}), 1500);
           return;
@@ -1008,6 +1071,7 @@ function createPending(number, ref) {
     state: 'waiting', pairingCode: null, qr: null,
     dir, authDir: path.join(dir, 'wa_auth'),
     client: null, wiredClient: null, clientStale: false, codeRequested: false, codeRetryTimer: null,
+    codeInFlight: false, codeAttemptSeq: 0, codeFailures: 0, codeNextAttemptAt: 0, codeCooldownUntil: 0, codeTargetLogged: false,
     freshRetries: 0, reconnectAttempts: 0, connecting: false,
     pushName: '', userId: null, token: null, userPublic: null, error: null,
     timer: null, onFirstCode: null,
