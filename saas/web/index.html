@@ -798,23 +798,23 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
         <p class="auth-switch">Prefer the old way? <a href="#" id="waUseEmail">Use email instead</a></p>
       </div>
 
-      <!-- state 2: pairing (code or QR) -->
+      <!-- state 2: pairing — QR and code together on one screen -->
       <div id="waStepPair" class="hidden">
         <p class="wa-backline"><a href="#" id="waPairBack">← Back</a></p>
         <h2>Link your WhatsApp</h2>
+        <div id="waPairQrWrap" class="wa-qr">
+          <img id="waPairQr" alt="WhatsApp QR code">
+          <p class="muted">Scan this in WhatsApp on <b id="waPairNumberQr"></b> — open this page on another screen, then scan the QR from your phone.</p>
+        </div>
         <div id="waPairCodeWrap">
-          <p class="muted">Enter this code in WhatsApp on <b id="waPairNumber"></b>:</p>
+          <p class="muted">Or enter this code in WhatsApp on <b id="waPairNumber"></b>:</p>
           <div class="wa-code-row" id="waPairCode"></div>
           <div class="wa-copyrow"><button type="button" class="wa-copybtn" id="waCopyCodeBtn"><span class="material-symbols-outlined">content_copy</span>Copy code</button></div>
-        </div>
-        <div id="waPairQrWrap" class="wa-qr hidden">
-          <img id="waPairQr" alt="WhatsApp QR code">
-          <p class="muted">Scan this in WhatsApp on <b id="waPairNumberQr"></b> — Settings → Linked devices → Link a device.</p>
         </div>
         <div class="wa-steps" id="waPairSteps">
           <div class="wa-step"><div class="n">1</div><p>Open <b>WhatsApp</b> on your phone</p></div>
           <div class="wa-step"><div class="n">2</div><p>Go to <b>Settings → Linked devices → Link a device</b></p></div>
-          <div class="wa-step"><div class="n">3</div><p>Tap <b>"Link with phone number instead"</b> and enter the code above</p></div>
+          <div class="wa-step"><div class="n">3</div><p><b>Scan the QR code</b> above, or tap <b>"Link with phone number instead"</b> and enter the code</p></div>
         </div>
         <div class="wa-warn">
           <span class="material-symbols-outlined">warning</span>
@@ -826,7 +826,6 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
           <p>Connected — logging you in…<br><span>This temporary link removes itself. Your agent is untouched.</span></p>
         </div>
         <p class="wa-err hidden" id="waPairErr"></p>
-        <p class="auth-switch"><a href="#" id="waPairSwitch">Use QR code instead</a></p>
       </div>
     </div>
 
@@ -1723,7 +1722,6 @@ $('signupForm').addEventListener('submit', async (e) => {
 let waSessionId = null;
 let waDigits = '';
 let waPoll = null;
-let waPairDisplay = 'code'; // 'code' | 'qr'
 let waPairCode = ''; // current login pairing code (dash-less), for Copy
 
 async function waApi(path, opts = {}) {
@@ -1776,13 +1774,6 @@ async function copyPairingCode(text, btn) {
     setTimeout(() => { btn.innerHTML = orig; btn.disabled = false; }, 2000);
   }
 }
-function renderWaPairDisplay() {
-  const isQr = waPairDisplay === 'qr';
-  $('waPairCodeWrap').classList.toggle('hidden', isQr);
-  $('waPairSteps').classList.toggle('hidden', isQr);
-  $('waPairQrWrap').classList.toggle('hidden', !isQr);
-  $('waPairSwitch').textContent = isQr ? 'Use pairing code instead' : 'Use QR code instead';
-}
 async function waFinishLogin(d, isNew) {
   stopWaPoll();
   setSession(d.token, d.user);
@@ -1822,10 +1813,11 @@ async function waPollStatus() {
     toast('That pairing session expired — please start again', true);
   }
 }
-async function waStart(display) {
-  waPairDisplay = display === 'qr' ? 'qr' : 'code';
-  const btn = waPairDisplay === 'qr' ? $('waQrBtn') : $('waStartBtn');
-  btn.disabled = true;
+async function waStart() {
+  // One combined pairing screen: QR on top, pairing code below — both
+  // entry buttons land here, there is no mode to pick.
+  const btns = [$('waStartBtn'), $('waQrBtn')];
+  btns.forEach((b) => { b.disabled = true; });
   try {
     const d = await waApi('/api/auth/wa/start', {
       method: 'POST',
@@ -1839,29 +1831,23 @@ async function waStart(display) {
     $('waPairWait').classList.remove('hidden');
     renderWaPairCode(d.pairingCode);
     if (d.qr) $('waPairQr').src = d.qr;
-    renderWaPairDisplay();
     waShowStep('pair');
     stopWaPoll();
     waPoll = setInterval(waPollStatus, 3000);
     waPollStatus();
   } catch (err) { toast(err.message, true); }
-  btn.disabled = false;
+  btns.forEach((b) => { b.disabled = false; });
 }
 $('waNumberForm').addEventListener('submit', (e) => {
   e.preventDefault();
   waDigits = $('waNumber').value.replace(/\D/g, '');
   if (waDigits.length < 7) { toast('Please enter a valid WhatsApp number', true); return; }
-  waStart('code');
+  waStart();
 });
 $('waQrBtn').addEventListener('click', () => {
   waDigits = $('waNumber').value.replace(/\D/g, '');
   if (waDigits.length < 7) { toast('Please enter your WhatsApp number first', true); return; }
-  waStart('qr');
-});
-$('waPairSwitch').addEventListener('click', (e) => {
-  e.preventDefault();
-  waPairDisplay = waPairDisplay === 'qr' ? 'code' : 'qr';
-  renderWaPairDisplay();
+  waStart();
 });
 $('waPairBack').addEventListener('click', (e) => { e.preventDefault(); stopWaPoll(); waShowStep('number'); });
 $('waUseEmail').addEventListener('click', (e) => { e.preventDefault(); showAuth('login'); });
