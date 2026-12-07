@@ -125,6 +125,7 @@ export class AgentInstance {
     this.freshRetries = 0;
     this.reconnectAttempts = 0;
     this.codeRequested = false;
+    this.codeRetryTimer = null; // pairing-code retry timer (see schedulePairingCodeRetry)
     this.pending = new Map();
     this.greeted = new Set();
     this.lidMap = new Map();
@@ -541,6 +542,7 @@ export class AgentInstance {
     this.stopped = true;
     for (const jid of [...this.pending.keys()]) this.cancelPending(jid, 'agent is stopping', true);
     if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; }
+    this.clearPairingCodeRetry();
     this.callEngine?.detach();
     const client = this.client;
     this.client = null;
@@ -767,13 +769,55 @@ export class AgentInstance {
           this.pairingCode = code;
           this.clog('pairing', 'via=code');
           this.log(`PAIRING CODE: ${code} — shown on the dashboard; enter it in WhatsApp > Linked Devices > Link with phone number`);
+        } else if (!this.pairingCode) {
+          // Resolved without a code — count it as a failed attempt and
+          // let the retry timer below ask again.
+          this.codeRequested = false;
+          this.schedulePairingCodeRetry(client, gen);
         }
       })
       .catch((e) => {
         if (gen !== this.clientGen) return;
         this.codeRequested = false;
         this.log('Pairing code request failed:', e.message);
+        // Console-visible failure MARKER (status only — the reason,
+        // which can carry protocol detail, stays in the dashboard log
+        // above; the code value is never logged anywhere). Without this
+        // line a rejected request left the host logs completely silent
+        // while the dashboard showed no code (2026-12-07: the owner's
+        // agent never got a code after the zapo rebuild).
+        this.clog('pairing', 'via=code_failed');
+        this.schedulePairingCodeRetry(client, gen);
       });
+  }
+
+  // A failed pairing-code request must not depend on the next auth_qr
+  // for its retry: zapo emits auth_qr only while QR refs rotate (6 refs
+  // ≈ 160s per connection, pair-device is sent once per connection), so
+  // once the refs run out, a rejected request — e.g. WhatsApp's 429
+  // rate-overlimit on the companion hello, which the owner's number hit
+  // repeatedly on 2026-12-07 — was never retried while the socket stayed
+  // open: the agent sat in awaiting_pairing with no code and no console
+  // trace. This timer keeps re-asking, gently (30s), for exactly as
+  // long as the agent is unregistered, in pairing state, and its number
+  // is known — the lab-proven triggers (first auth_qr, and
+  // auth_pairing_required forceManual) still fire first.
+  schedulePairingCodeRetry(client, gen) {
+    if (this.codeRetryTimer) return;
+    this.codeRetryTimer = setTimeout(() => {
+      this.codeRetryTimer = null;
+      if (gen !== this.clientGen || this.stopped || this.client !== client) return;
+      if (this.status !== 'awaiting_pairing' || this.pairingCode) return;
+      let reg = false;
+      try { reg = !!client.auth.getState(false)?.registered; } catch { /* ignore */ }
+      if (reg) return;
+      this.requestPairingCodeOnce(client, gen);
+    }, 30000);
+    if (this.codeRetryTimer.unref) this.codeRetryTimer.unref();
+  }
+
+  clearPairingCodeRetry() {
+    if (this.codeRetryTimer) { clearTimeout(this.codeRetryTimer); this.codeRetryTimer = null; }
   }
 
   async connect() {
@@ -866,6 +910,7 @@ export class AgentInstance {
         if (ev.status === 'open') {
           if (this.stopped) return;
           this.status = 'connected';
+          this.clearPairingCodeRetry();
           let meJid = '';
           try { meJid = client.auth.getCurrentCredentials()?.meJid || ''; } catch { /* ignore */ }
           if (meJid) this.number = digits(meJid);

@@ -406,6 +406,20 @@ function agentLabel(userId) {
 function startInstance(userId, slot = 1, reason = 'start') {
   const rec = getRec(userId, slot);
   if (!rec) return null;
+  // The agent asks for its pairing code with settings.pairingNumber; a
+  // record missing that field (legacy / partially-written settings)
+  // would sit in pairing state forever without ever requesting a code —
+  // silently, since requestPairingCodeOnce just returns. The account's
+  // proven WhatsApp number is the same value every creation path writes
+  // there (and what promotePending syncs on re-link): backfill from it.
+  if (!rec.settings.pairingNumber) {
+    const u = users.find((x) => x.id === userId);
+    if (u && u.waNumber) {
+      rec.settings.pairingNumber = u.waNumber;
+      if (!rec.settings.ownerNumber) rec.settings.ownerNumber = u.waNumber;
+      saveAgents();
+    }
+  }
   const key = `${userId}:${slot}`;
   let inst = instances.get(key);
   if (inst) return inst;
@@ -672,6 +686,7 @@ function failPending(sess, msg) {
   sess.state = 'error';
   sess.error = msg;
   if (sess.timer) { clearTimeout(sess.timer); sess.timer = null; }
+  if (sess.codeRetryTimer) { clearTimeout(sess.codeRetryTimer); sess.codeRetryTimer = null; }
   void closePendingClient(sess);
   try { fs.rmSync(sess.dir, { recursive: true, force: true }); } catch { /* ignore */ }
 }
@@ -679,6 +694,7 @@ function expirePending(sess) {
   if (sess.state !== 'waiting') return;
   sess.state = 'expired';
   if (sess.timer) { clearTimeout(sess.timer); sess.timer = null; }
+  if (sess.codeRetryTimer) { clearTimeout(sess.codeRetryTimer); sess.codeRetryTimer = null; }
   void closePendingClient(sess);
   try { fs.rmSync(sess.dir, { recursive: true, force: true }); } catch { /* ignore */ }
 }
@@ -827,6 +843,22 @@ async function promotePending(sess) {
 // steps. zapo has no auto-reconnect, so the close handler re-calls
 // connectPending (which re-invokes client.connect() on the same client,
 // or builds a fresh one after a store wipe).
+// Same finite-trigger flaw as the agent flow (see AgentInstance
+// .schedulePairingCodeRetry): a rejected code request — e.g. WhatsApp's
+// 429 rate-overlimit on the companion hello — was retried only when
+// zapo happened to emit another auth_qr, and those stop once the QR
+// refs run out (~160s per connection), leaving the login screen
+// codeless until the session expired. Retry on a gentle timer instead,
+// for as long as this session is still waiting on the same client.
+function schedulePendingCodeRetry(sess, client) {
+  if (sess.codeRetryTimer) return;
+  sess.codeRetryTimer = setTimeout(() => {
+    sess.codeRetryTimer = null;
+    if (sess.state !== 'waiting' || sess.client !== client || sess.clientStale) return;
+    requestPendingCode(sess, client);
+  }, 20000);
+  if (sess.codeRetryTimer.unref) sess.codeRetryTimer.unref();
+}
 function requestPendingCode(sess, client) {
   if (sess.codeRequested) return;
   sess.codeRequested = true;
@@ -836,9 +868,15 @@ function requestPendingCode(sess, client) {
       if (code && !sess.pairingCode) {
         sess.pairingCode = code;
         if (sess.onFirstCode) { const f = sess.onFirstCode; sess.onFirstCode = null; f(); }
+      } else if (!sess.pairingCode) {
+        sess.codeRequested = false;
+        schedulePendingCodeRetry(sess, client);
       }
     })
-    .catch(() => { sess.codeRequested = false; });
+    .catch(() => {
+      sess.codeRequested = false;
+      if (sess.state === 'waiting') schedulePendingCodeRetry(sess, client);
+    });
 }
 async function connectPending(sess) {
   if (sess.state !== 'waiting' || sess.connecting) return;
@@ -969,7 +1007,7 @@ function createPending(number, ref) {
     createdAt: Date.now(), expiresAt: Date.now() + WA_PAIR_TTL_MS,
     state: 'waiting', pairingCode: null, qr: null,
     dir, authDir: path.join(dir, 'wa_auth'),
-    client: null, wiredClient: null, clientStale: false, codeRequested: false,
+    client: null, wiredClient: null, clientStale: false, codeRequested: false, codeRetryTimer: null,
     freshRetries: 0, reconnectAttempts: 0, connecting: false,
     pushName: '', userId: null, token: null, userPublic: null, error: null,
     timer: null, onFirstCode: null,
