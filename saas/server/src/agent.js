@@ -93,6 +93,12 @@ export class AgentInstance {
     if (typeof s.firstGreetingText !== 'string') s.firstGreetingText = '';
     if (!Array.isArray(s.faqs)) s.faqs = [];
     if (s.lowConfidenceMode === undefined) s.lowConfidenceMode = false;
+    // WhatsApp Calls (experimental, callengine.js) — default OFF. Delay is
+    // how long the phone rings before the AI answers; max is the hard cap
+    // on one answered call. Clamped here so stored records are always sane.
+    if (s.callsEnabled === undefined) s.callsEnabled = false;
+    { const n = parseInt(s.callAnswerDelaySeconds, 10); s.callAnswerDelaySeconds = Number.isNaN(n) ? 10 : Math.min(120, Math.max(0, n)); }
+    { const n = parseInt(s.callMaxSeconds, 10); s.callMaxSeconds = Number.isNaN(n) ? 120 : Math.min(600, Math.max(30, n)); }
     this.cfg = {
       geminiKey: secrets.geminiApiKey || '',
       openaiKey: secrets.openaiApiKey || '',
@@ -149,6 +155,12 @@ export class AgentInstance {
     // Both stay null outside the SaaS runner (no gating, no charging).
     this.creditGate = null;
     this.creditCharge = null;
+    // Optional callback set by the runner: returns true while the user's
+    // call engine (callengine.js) is enabled AND connected. While it is,
+    // this Baileys device must NOT reject incoming calls — rejecting here
+    // would kill the call before the call engine's answer delay elapses
+    // (the exact failure the call lab's pre-flight warned about).
+    this.callEngineActive = null;
     this.logger = pino({ level: 'silent' });
   }
 
@@ -250,6 +262,9 @@ export class AgentInstance {
         firstGreetingText: this.settings.firstGreetingText,
         faqs: this.settings.faqs,
         lowConfidenceMode: this.settings.lowConfidenceMode,
+        callsEnabled: this.settings.callsEnabled,
+        callAnswerDelaySeconds: this.settings.callAnswerDelaySeconds,
+        callMaxSeconds: this.settings.callMaxSeconds,
       },
       session: { connected: this.status === 'connected', lastConnectedAt: this.v2.lastConnectedAt || 0 },
       unreadTotal: Object.values(this.v2.convos).reduce((n, c) => n + (c.unread || 0), 0),
@@ -496,6 +511,15 @@ export class AgentInstance {
       a: String(f.a || '').slice(0, 1000),
       keywords: (Array.isArray(f.keywords) ? f.keywords : String(f.keywords || '').split(',')).map((k) => String(k).trim().slice(0, 40)).filter(Boolean).slice(0, 8),
     })).slice(0, 50);
+    if (patch.callsEnabled !== undefined) s.callsEnabled = !!patch.callsEnabled;
+    if (patch.callAnswerDelaySeconds !== undefined) {
+      const n = parseInt(patch.callAnswerDelaySeconds, 10);
+      if (!Number.isNaN(n)) s.callAnswerDelaySeconds = Math.min(120, Math.max(0, n));
+    }
+    if (patch.callMaxSeconds !== undefined) {
+      const n = parseInt(patch.callMaxSeconds, 10);
+      if (!Number.isNaN(n)) s.callMaxSeconds = Math.min(600, Math.max(30, n));
+    }
     if (patch.agentInstructions !== undefined) s.profiles[s.activeProfile] = s.agentInstructions;
     this.cfg.instructions = s.profiles[s.activeProfile] || s.agentInstructions || '';
     this.log('Settings updated (applied live)');
@@ -890,6 +914,10 @@ export class AgentInstance {
       for (const c of calls) {
         if (c.status !== 'offer') continue;
         this.log(`CALL EVENT from=${digits(c.from)} id=${c.id} — calls are only logged/rejected, the AI does not answer calls`);
+        if (typeof this.callEngineActive === 'function' && this.callEngineActive()) {
+          this.log(`CALL LEFT FOR CALL ENGINE id=${c.id} — AI call answering is on, not rejecting here`);
+          continue;
+        }
         if (this.settings.rejectCalls) {
           try {
             await sock.rejectCall(c.id, c.from);

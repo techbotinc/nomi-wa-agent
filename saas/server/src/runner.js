@@ -18,6 +18,7 @@ import makeWASocket, {
 import QRCode from 'qrcode';
 import pino from 'pino';
 import { AgentInstance, parseNumberList, normalizeNumber, FALLBACK_VERSION } from './agent.js';
+import { CallEngine } from './callengine.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.join(HERE, '..', '..', 'web');
@@ -448,6 +449,13 @@ function startInstance(userId, slot = 1, reason = 'start') {
     plan.credits = Math.max(0, plan.credits - 1);
     saveUsers();
   };
+  // Call engine (callengine.js): while it is enabled AND connected, this
+  // Baileys device must not reject incoming calls — the engine answers
+  // them after the user's delay. See AgentInstance's call handler.
+  inst.callEngineActive = () => {
+    const eng = callEngines.get(key);
+    return !!eng && eng.isAnswering();
+  };
   instances.set(key, inst);
   if (rec.loggedOut) {
     // Dashboard logout ended this WhatsApp session (auth wiped). Keep
@@ -460,7 +468,117 @@ function startInstance(userId, slot = 1, reason = 'start') {
     return inst;
   }
   inst.start().catch((e) => inst.log('Start error:', e.message));
+  // Call engine follows the agent: if the user left call answering on, its
+  // zapo client comes back at boot too. start() is failure-proof by
+  // design (see callengine.js) — a calls failure can never affect this
+  // messaging instance.
+  if (rec.settings.callsEnabled) {
+    ensureCallEngine(userId, slot).start().catch(() => { /* engine records its own errors */ });
+  }
   return inst;
+}
+
+// ---------- WhatsApp call engines (callengine.js, one per user+slot) ----------
+// The zapo session lives in <agentDir>/calls/ (state.sqlite) so it rides
+// the same persistent DATA_DIR volume as the Baileys auth; the call log
+// is <agentDir>/calls-log.json, newest first, capped at 100 entries.
+const callEngines = new Map(); // `${userId}:${slot}` -> CallEngine
+function callLogPath(userId, slot) {
+  return path.join(userAgentDir(userId, slot), 'calls-log.json');
+}
+function readCallLog(userId, slot) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(callLogPath(userId, slot), 'utf8'));
+    return Array.isArray(raw) ? raw : [];
+  } catch { return []; }
+}
+function appendCallLog(userId, slot, entry) {
+  try {
+    const log = readCallLog(userId, slot);
+    log.unshift(entry);
+    if (log.length > 100) log.length = 100;
+    fs.mkdirSync(userAgentDir(userId, slot), { recursive: true });
+    fs.writeFileSync(callLogPath(userId, slot), JSON.stringify(log));
+  } catch { /* call log is best-effort */ }
+}
+function ensureCallEngine(userId, slot = 1) {
+  const key = `${userId}:${slot}`;
+  let eng = callEngines.get(key);
+  if (eng) return eng;
+  const liveSettings = () => {
+    const inst = instances.get(key);
+    if (inst) return inst.settings;
+    const rec = getRec(userId, slot);
+    return rec ? rec.settings : {};
+  };
+  const liveCfg = () => {
+    const inst = instances.get(key);
+    if (inst) return inst.cfg;
+    const rec = getRec(userId, slot);
+    const s = rec ? rec.settings : {};
+    return {
+      geminiKey: rec ? (rec.secrets.geminiApiKey || '') : '',
+      openaiKey: rec ? (rec.secrets.openaiApiKey || '') : '',
+      model: s.geminiModel || 'gemini-3.5-flash-lite',
+      instructions: (s.profiles && s.profiles[s.activeProfile]) || s.agentInstructions || '',
+      language: s.replyLanguage || 'english',
+      lowConfidence: !!s.lowConfidenceMode,
+    };
+  };
+  eng = new CallEngine({
+    userId,
+    slot,
+    label: agentLabel(userId),
+    dir: path.join(userAgentDir(userId, slot), 'calls'),
+    settings: liveSettings,
+    aiCfg: liveCfg,
+    ownerName: () => {
+      const u = users.find((x) => x.id === userId);
+      return (u && u.name) || '';
+    },
+    log: (line) => {
+      const inst = instances.get(key);
+      if (inst) inst.log(line);
+      else console.log(`[calls] user=${agentLabel(userId)} slot=${slot} ${line}`);
+    },
+    activity: (text) => { const inst = instances.get(key); if (inst) inst.pushActivity(text); },
+    appendCallLog: (entry) => appendCallLog(userId, slot, entry),
+    bumpCalls: () => { const inst = instances.get(key); if (inst) inst.bumpDaily('calls'); },
+  });
+  callEngines.set(key, eng);
+  return eng;
+}
+// Status payload for the dashboard card + GET /api/me/agent/calls.
+function callsStatus(userId, slot = 1) {
+  const rec = getRec(userId, slot);
+  const s = rec ? rec.settings : {};
+  const eng = callEngines.get(`${userId}:${slot}`);
+  const base = eng ? eng.serialize() : {
+    status: s.callsEnabled ? 'unpaired' : 'disabled',
+    pairingCode: null,
+    number: '',
+    lastError: null,
+    nodeOk: parseInt(String(process.versions.node || '0').split('.')[0], 10) >= 24,
+  };
+  return {
+    ...base,
+    enabled: !!s.callsEnabled,
+    answerDelaySeconds: s.callAnswerDelaySeconds ?? 10,
+    maxCallSeconds: s.callMaxSeconds ?? 120,
+    recentCalls: readCallLog(userId, slot).slice(0, 10),
+  };
+}
+// After any settings change that flips callsEnabled, start/stop the
+// engine to match. Fire-and-forget: engine errors stay inside the engine.
+function syncCallEngine(userId, slot = 1) {
+  const rec = getRec(userId, slot);
+  const key = `${userId}:${slot}`;
+  const eng = callEngines.get(key);
+  if (rec && rec.settings.callsEnabled) {
+    ensureCallEngine(userId, slot).start().catch(() => { /* recorded in engine */ });
+  } else if (eng) {
+    eng.stop().catch(() => { /* best effort */ });
+  }
 }
 function defaultSettingsSerialize(rec) {
   return {
@@ -475,11 +593,18 @@ function defaultSettingsSerialize(rec) {
     activeProfile: rec.settings.activeProfile || 'office', keywordRules: rec.settings.keywordRules || [],
     firstGreetingEnabled: !!rec.settings.firstGreetingEnabled, firstGreetingText: rec.settings.firstGreetingText || '',
     faqs: rec.settings.faqs || [], lowConfidenceMode: !!rec.settings.lowConfidenceMode,
+    callsEnabled: !!rec.settings.callsEnabled,
+    callAnswerDelaySeconds: rec.settings.callAnswerDelaySeconds ?? 10,
+    callMaxSeconds: rec.settings.callMaxSeconds ?? 120,
   };
 }
 function serializeAgent(userId, slot = 1) {
   const inst = instances.get(`${userId}:${slot}`);
-  if (inst) return inst.serialize();
+  if (inst) {
+    const out = inst.serialize();
+    out.calls = callsStatus(userId, slot);
+    return out;
+  }
   const rec = getRec(userId, slot);
   if (!rec) return null;
   return {
@@ -488,6 +613,7 @@ function serializeAgent(userId, slot = 1) {
     settings: defaultSettingsSerialize(rec),
     session: { connected: false, lastConnectedAt: 0 }, unreadTotal: 0,
     stats: { today: { received: 0, replies: 0, calls: 0, needsReply: 0 }, last7: [], busiest: null }, activity: [],
+    calls: callsStatus(userId, slot),
   };
 }
 function slotOf(req) {
@@ -570,6 +696,7 @@ function defaultAgentSettings(number) {
     keywordRules: [],
     firstGreetingEnabled: false, firstGreetingText: '',
     faqs: [], lowConfidenceMode: false,
+    callsEnabled: false, callAnswerDelaySeconds: 10, callMaxSeconds: 120,
   };
 }
 // Runs when a pending pairing connection opens with a VERIFIED number.
@@ -989,6 +1116,12 @@ const server = http.createServer(async (req, res) => {
           const inst = instances.get(`${user.id}:${slot}`);
           if (inst) await inst.logoutWhatsApp();
           else { try { fs.rmSync(path.join(userAgentDir(user.id, slot), 'auth_info'), { recursive: true, force: true }); } catch { /* ignore */ } }
+          // The call engine is a WhatsApp linked device too — the logout
+          // rule ends it as well (best-effort server logout + auth wipe).
+          // Settings, credits and history (incl. calls-log.json) stay.
+          const eng = callEngines.get(`${user.id}:${slot}`);
+          if (eng) { await eng.logoutAndWipe(); callEngines.delete(`${user.id}:${slot}`); }
+          else { try { fs.rmSync(path.join(userAgentDir(user.id, slot), 'calls'), { recursive: true, force: true }); } catch { /* ignore */ } }
           rec.loggedOut = true;
         }
         saveUsers();
@@ -1299,6 +1432,7 @@ const server = http.createServer(async (req, res) => {
           keywordRules: [],
           firstGreetingEnabled: false, firstGreetingText: '',
           faqs: [], lowConfidenceMode: false,
+          callsEnabled: false, callAnswerDelaySeconds: 10, callMaxSeconds: 120,
         };
         setRec(uid, slot, {
           settings,
@@ -1312,6 +1446,8 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/me/agent' && req.method === 'DELETE') {
         const inst = instances.get(ikey);
         if (inst) { await inst.stop(); instances.delete(ikey); }
+        const eng = callEngines.get(ikey);
+        if (eng) { await eng.stop().catch(() => { /* best effort */ }); callEngines.delete(ikey); }
         setRec(uid, slot, null);
         saveAgents();
         try { fs.rmSync(userAgentDir(uid, slot), { recursive: true, force: true }); } catch { /* ignore */ }
@@ -1323,7 +1459,7 @@ const server = http.createServer(async (req, res) => {
       if (p === '/api/me/agent/settings' && req.method === 'PUT') {
         const b = await readBody(req);
         const patch = {};
-        for (const k of ['allowlist', 'agentInstructions', 'geminiModel', 'autoReplyDelaySeconds', 'rejectCalls', 'replyGroups', 'numbersMode', 'blockedNumbers', 'workingHoursEnabled', 'workingHoursFrom', 'workingHoursTo', 'replyLanguage', 'profiles', 'activeProfile', 'keywordRules', 'firstGreetingEnabled', 'firstGreetingText', 'faqs', 'lowConfidenceMode'])
+        for (const k of ['allowlist', 'agentInstructions', 'geminiModel', 'autoReplyDelaySeconds', 'rejectCalls', 'replyGroups', 'numbersMode', 'blockedNumbers', 'workingHoursEnabled', 'workingHoursFrom', 'workingHoursTo', 'replyLanguage', 'profiles', 'activeProfile', 'keywordRules', 'firstGreetingEnabled', 'firstGreetingText', 'faqs', 'lowConfidenceMode', 'callsEnabled', 'callAnswerDelaySeconds', 'callMaxSeconds'])
           if (b[k] !== undefined) patch[k] = b[k];
         const secretsPatch = {};
         if (b.geminiApiKey) secretsPatch.geminiApiKey = String(b.geminiApiKey).trim();
@@ -1334,6 +1470,7 @@ const server = http.createServer(async (req, res) => {
         rec.settings = tmp.settings;
         rec.secrets = { geminiApiKey: tmp.cfg.geminiKey, openaiApiKey: tmp.cfg.openaiKey };
         saveAgents();
+        if (patch.callsEnabled !== undefined) syncCallEngine(uid, slot);
         return sendJson(res, 200, { agent: serializeAgent(uid, slot) });
       }
       if (p === '/api/me/agent/pause' && req.method === 'POST') { inst?.setPaused(true); return sendJson(res, 200, { agent: serializeAgent(uid, slot) }); }
@@ -1343,11 +1480,36 @@ const server = http.createServer(async (req, res) => {
         // (rec.loggedOut) comes back here instead of staying parked.
         if (rec.loggedOut) { delete rec.loggedOut; saveAgents(); }
         if (inst) await inst.restart(); else startInstance(uid, slot);
+        syncCallEngine(uid, slot);
         return sendJson(res, 200, { agent: serializeAgent(uid, slot) });
       }
       if (p === '/api/me/agent/repair' && req.method === 'POST') {
         if (rec.loggedOut) { delete rec.loggedOut; saveAgents(); }
         if (inst) await inst.repair(); else startInstance(uid, slot);
+        syncCallEngine(uid, slot);
+        return sendJson(res, 200, { agent: serializeAgent(uid, slot) });
+      }
+      // ----- WhatsApp Calls (experimental, callengine.js) -----
+      if (p === '/api/me/agent/calls' && req.method === 'GET') {
+        return sendJson(res, 200, { calls: callsStatus(uid, slot) });
+      }
+      if (p === '/api/me/agent/calls/pair' && req.method === 'POST') {
+        // Ask WhatsApp for a pairing code for the call device. The code
+        // arrives asynchronously on the engine and is read back through
+        // the status payload (the dashboard polls it every few seconds).
+        const eng = ensureCallEngine(uid, slot);
+        await eng.requestPairing();
+        return sendJson(res, 200, { calls: callsStatus(uid, slot) });
+      }
+      if ((p === '/api/me/agent/calls/enable' || p === '/api/me/agent/calls/disable') && req.method === 'POST') {
+        const enable = p.endsWith('/enable');
+        const patch = { callsEnabled: enable };
+        if (inst) inst.updateSettings(patch);
+        const tmp = new AgentInstance({ userId: uid, dir: userAgentDir(uid, slot), settings: JSON.parse(JSON.stringify(rec.settings)), secrets: { ...rec.secrets }, slot, label: agentLabel(uid) });
+        tmp.updateSettings(patch);
+        rec.settings = tmp.settings;
+        saveAgents();
+        syncCallEngine(uid, slot);
         return sendJson(res, 200, { agent: serializeAgent(uid, slot) });
       }
       if (p === '/api/me/agent/logs' && req.method === 'GET') {

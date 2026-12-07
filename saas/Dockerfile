@@ -1,6 +1,8 @@
 # Nomi WA Agent — SaaS (website + multi-user agent server)
 # Build context: ye saas/ folder. Render par rootDir=saas rakhein.
-FROM node:20-slim
+# Node 24 is required: the WhatsApp Calls engine (server/src/callengine.js)
+# uses better-sqlite3 13.2.0 via zapo-js, which segfaults on Node 20.
+FROM node:24-slim
 WORKDIR /app
 COPY server/package*.json ./server/
 RUN cd server && npm ci --omit=dev

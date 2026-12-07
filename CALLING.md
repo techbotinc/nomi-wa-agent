@@ -162,3 +162,54 @@ below passes on the spare.
 
 **Kill criteria (any one):** number restricted/banned, session logged out twice,
 calls connect < 50% of attempts, or inbound audio unintelligible.
+
+---
+
+## Addendum 2026-12-07 — mechanism re-checked for Nouman's question
+
+Nouman asked (2026-12-07, Termux side chat): the WhatsApp Web service already in
+the app can reply to text and reject calls — so can it also answer a call and talk
+through the AI? What is the mechanism?
+
+**Short answer: yes in principle, no in our current build — and not as a
+"missed-call handoff".** Text reply and call reject are both *signalling-only*:
+Baileys upstream (`@whiskeysockets/baileys` 6.7.18, the version this repo and the
+SaaS server pin) exposes the `call` event plus `rejectCall` and nothing else for
+calls. Rejecting is one stanza back. Answering + talking needs a whole second
+layer Baileys does not ship: the WhatsApp Web VoIP WASM engine (Opus/pjlib),
+raw call-stanza handling (`CB:call`, decrypt the `enc` payload via the Signal
+repo), UDP relay I/O to Meta relays on port 3478, and virtual 16 kHz mono audio
+drivers — then, on top of that, the AI loop: inbound PCM → voice-activity
+detection → Whisper STT → LLM (`src/ai.js`) → TTS → timed audio injection.
+That is why `saas/server/src/agent.js` (lines ~889–901) and `src/index.js`
+(~168–179) only log and reject calls today.
+
+**No "few-seconds-then-agent" handoff exists for WhatsApp calls.** The Baileys
+session *is* a linked device on the same number, so a call rings the phone and
+the agent at the same time. The agent either auto-answers at once (the caller
+then talks to the AI and the phone stops ringing) or it rejects / lets it ring.
+There is no GSM-style conditional forwarding ("na uthao to AI ke paas") inside
+WhatsApp. That forwarding idea only works for ordinary PSTN calls to a new
+number — e.g. the Dial route Nouman asked about earlier the same morning — not
+for WhatsApp calls to his existing number.
+
+**New since 2026-12-02: a fork now *documents* the missing inbound-audio gate.**
+`amiudmodz` (Baileys "UDMODZ Edition", docs at
+https://baileys.udmodz.site/docs/socket/voip-calling/, read 2026-12-07) claims
+`conn.call.accept()` for incoming calls and an `audio` event carrying inbound
+Float32Array PCM chunks — "Can be piped to a recorder or speech-to-text
+engine" — plus FFmpeg `AudioFeeder`/`VideoFeeder` modules. A sibling modded
+build (`@kaze012/ichigo-baileys`, v1.0.5+) lists the same VoIP engine. This is
+the first documented Baileys-family path that *names* inbound audio capture,
+which was the explicit gate in Phase 3 step 6 above. **Caveat, unchanged:**
+it is fork documentation only — no STT → LLM → TTS round-trip is shown, no
+independent verification was found, and the fork must be code-reviewed and run
+in an isolated sandbox, never mixed into the live SaaS server. The Phase 3
+plan and kill criteria above still apply; if the sandbox test runs, try the
+amiudmodz fork first *because* it documents the `audio` event, and stop at
+step 6 if inbound audio is unintelligible or absent.
+
+Risks unchanged: call automation is the highest-ban-risk pattern, the WASM
+hash / AB-prop flags / stanza formats break on WhatsApp Web updates, and call
+events often arrive with only an opaque `@lid`, so caller identity at answer
+time is unreliable for the allowlist.

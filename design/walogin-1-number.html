@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WA Login — Step 1</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;font-family:'Manrope','Segoe UI',system-ui,sans-serif}
+  body{background:#F9F9FF;color:#191B23;max-width:430px;margin:0 auto;padding:30px 18px 40px}
+  .brand{text-align:center;margin-bottom:22px}
+  .logo{width:72px;height:72px;border-radius:20px;background:linear-gradient(145deg,#12A37C,#006C4C);margin:0 auto 13px;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 24px rgba(0,108,76,.28)}
+  .logo svg{width:42px;height:42px;fill:#fff}
+  .brand h1{font-size:25px;font-weight:800;letter-spacing:-.4px}
+  .brand p{color:#5B6070;font-size:14.5px;margin-top:4px}
+  .card{background:#fff;border-radius:20px;padding:26px 22px 24px;box-shadow:0 2px 10px rgba(25,27,35,.05)}
+  .card h2{font-size:22px;font-weight:800;margin-bottom:7px}
+  .card .sub{color:#3D4A42;font-size:15px;margin-bottom:18px;line-height:1.5}
+  label{font-weight:700;font-size:14.5px;display:block;margin:0 0 7px}
+  .inp{background:#EFF0F7;border-radius:12px;padding:15px 16px;font-size:16px;color:#191B23;display:flex;gap:9px;align-items:center}
+  .inp .cc{font-weight:800;color:#0B7A5C}
+  .inp .ph{color:#8A8FA3}
+  .cta{background:#006C4C;color:#fff;text-align:center;font-weight:800;font-size:16.5px;border-radius:99px;padding:16px;margin-top:20px}
+  .or{display:flex;align-items:center;gap:12px;margin:20px 0;color:#8A8FA3;font-size:13px;font-weight:700}
+  .or:before,.or:after{content:'';flex:1;height:1px;background:#E6E8F0}
+  .ghost{border:1.5px solid #0F8F68;color:#0B7A5C;text-align:center;font-weight:800;font-size:15.5px;border-radius:99px;padding:14px;display:flex;align-items:center;justify-content:center;gap:9px}
+  .ghost svg{width:20px;height:20px;fill:#0B7A5C}
+  .alt{text-align:center;color:#5B6070;margin-top:18px;font-size:14.5px}
+  .alt b{color:#0B7A5C}
+  .note{text-align:center;color:#8A8FA3;font-size:12.5px;margin-top:16px;line-height:1.55}
+</style></head>
+<body>
+  <div class="brand">
+    <div class="logo"><svg viewBox="0 0 24 24"><path d="M4 3h16a1.6 1.6 0 0 1 1.6 1.6v10.2a1.6 1.6 0 0 1-1.6 1.6H9.6L5 20.4V4.6A1.6 1.6 0 0 1 6.6 3H4z" transform="translate(-.8 0)"/><path d="M12.9 6.2l-3.4 4.6h2.3l-1.2 3.4 3.6-4.8h-2.4l1.1-3.2z" fill="#006C4C"/></svg></div>
+    <h1>Nomi WA Agent</h1>
+    <p>Your personal WhatsApp AI agent</p>
+  </div>
+  <div class="card">
+    <h2>Continue with WhatsApp</h2>
+    <p class="sub">Enter the WhatsApp number you want to connect. No email, no password — linking your WhatsApp IS your login.</p>
+    <label>WhatsApp number</label>
+    <div class="inp"><span class="cc">+92</span><span class="ph">3XX XXXXXXX</span></div>
+    <div class="cta">Get pairing code</div>
+    <div class="or">OR</div>
+    <div class="ghost"><svg viewBox="0 0 24 24"><path d="M3 3h8v8H3V3zm2 2v4h4V5H5zm8-2h8v8h-8V3zm2 2v4h4V5h-4zM3 13h8v8H3v-8zm2 2v4h4v-4H5zm13-2h3v3h-3v-3zm-5 5h3v3h-3v-3zm5 0h3v3h-3v-3z"/></svg>Scan QR code instead</div>
+    <div class="alt">Already have an account? <b>Use email instead</b></div>
+    <p class="note">New here? Your account is created automatically<br>when your WhatsApp connects.</p>
+  </div>
+</body></html>

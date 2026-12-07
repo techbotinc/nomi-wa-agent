@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home — Option C</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;font-family:'Manrope','Segoe UI',system-ui,sans-serif}
+  body{background:#F9F9FF;color:#191B23;max-width:430px;margin:0 auto;padding-bottom:96px}
+  header{background:#fff;display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid #ECEEF5;position:sticky;top:0}
+  header h1{font-size:21px;font-weight:800;letter-spacing:-.3px}
+  .hright{display:flex;gap:10px;align-items:center}
+  .hbtn{width:42px;height:42px;border-radius:50%;background:#fff;border:1px solid #E6E8F0;display:flex;align-items:center;justify-content:center;position:relative}
+  .hbtn svg{width:21px;height:21px;fill:#191B23}
+  .badge{position:absolute;top:-4px;right:-6px;background:#E5484D;color:#fff;font-size:10px;font-weight:800;border-radius:99px;padding:2px 6px}
+  .numrow{display:flex;align-items:center;justify-content:space-between;padding:16px 18px 4px}
+  .numrow span{font-size:15px;color:#3D4A42}
+  .pill{background:#fff;border:1px solid #E6E8F0;border-radius:99px;padding:10px 16px;font-weight:700;font-size:15px;display:flex;gap:8px;align-items:center}
+  .card{background:#fff;border-radius:18px;margin:14px 14px 0;padding:16px 18px;box-shadow:0 1px 3px rgba(25,27,35,.05)}
+  .strip{display:flex;align-items:center;gap:10px}
+  .dot{width:10px;height:10px;border-radius:50%;background:#15AF7F;box-shadow:0 0 0 4px #E2F5EE}
+  .live{font-weight:800;color:#0B7A5C;font-size:15px;letter-spacing:.4px}
+  .num{font-weight:800;font-size:16px}
+  .pause{margin-left:auto;border:1.5px solid #0F8F68;color:#0F8F68;background:#fff;font-weight:700;font-size:13.5px;border-radius:99px;padding:7px 16px}
+  .sub{margin-top:9px;font-size:13.5px;color:#5B6070}
+  .att-head{display:flex;align-items:center;justify-content:space-between}
+  .att-head h3{font-size:17px;font-weight:800}
+  .count{background:#FDECEC;color:#C62F35;font-weight:800;font-size:12.5px;border-radius:99px;padding:3px 10px}
+  .att-row{display:flex;align-items:center;gap:12px;padding:13px 0;border-top:1px solid #F0F1F6}
+  .att-row:first-of-type{margin-top:6px}
+  .ic{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:none}
+  .ic svg{width:20px;height:20px}
+  .ic.g{background:#E2F5EE}.ic.g svg{fill:#0B7A5C}
+  .ic.a{background:#FFF3E0}.ic.a svg{fill:#B26A00}
+  .ic.b{background:#E8EEFF}.ic.b svg{fill:#3B5BDB}
+  .att-row p{font-size:14.5px;font-weight:600;flex:1}
+  .att-row .chev{color:#B9BDCB;font-size:20px;font-weight:700}
+  .glance-head{display:flex;justify-content:space-between;align-items:baseline;margin:20px 18px 0}
+  .glance-head h3{font-size:19px;font-weight:800}
+  .glance-head span{font-size:13px;color:#8A8FA3}
+  .tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px 14px 0}
+  .tile{background:#EEF0F8;border-radius:16px;padding:16px}
+  .tile .lbl{font-size:14.5px;color:#3D4A42;display:flex;justify-content:space-between;align-items:flex-start}
+  .tile .lbl svg{width:20px;height:20px;fill:#0B7A5C}
+  .tile .val{font-size:30px;font-weight:800;margin-top:8px}
+  nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;background:#fff;border-top:1px solid #ECEEF5;display:flex;justify-content:space-around;padding:9px 0 14px}
+  nav a{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11.5px;color:#5B6070;text-decoration:none;font-weight:600;position:relative}
+  nav a.on{color:#0B7A5C}
+  nav svg{width:23px;height:23px;fill:#5B6070}
+  nav a.on svg{fill:#0B7A5C}
+  nav .badge{top:-5px;right:2px}
+</style></head>
+<body>
+<header>
+  <h1>Nomi WA Agent</h1>
+  <div class="hright">
+    <div class="hbtn"><svg viewBox="0 0 24 24"><path d="M20 13.6A8.6 8.6 0 1 1 10.4 4 6.9 6.9 0 0 0 20 13.6z"/></svg></div>
+    <div class="hbtn"><svg viewBox="0 0 24 24"><path d="M12 3a5.2 5.2 0 0 1 5.2 5.2c0 3.8 1 4.9 1.9 6H5.9c.9-1.1 1.9-2.2 1.9-6A5.2 5.2 0 0 1 12 3zM10 17h4a2.1 2.1 0 0 1-4 0z"/></svg><span class="badge">99+</span></div>
+    <div class="hbtn"><svg viewBox="0 0 24 24"><path d="M10.5 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3.5v-2H7V6h3.5V4zM20 12l-4.5-4.5v3H10v3h5.5v3L20 12z"/></svg></div>
+  </div>
+</header>
+
+<div class="numrow"><span>WhatsApp number</span><div class="pill">+923110907679 <span style="color:#8A8FA3">▾</span></div></div>
+
+<div class="glance-head"><h3>Today at a glance</h3><span>Updated just now</span></div>
+<div class="tiles">
+  <div class="tile"><div class="lbl">Messages today<svg viewBox="0 0 24 24"><path d="M4 3h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9.4L5 20.2V4a1 1 0 0 1 1-1z" transform="translate(-1 0)"/></svg></div><div class="val">11</div></div>
+  <div class="tile"><div class="lbl">AI replies<svg viewBox="0 0 24 24"><path d="M12 2l1.7 5.6L19 9.2l-5.3 1.6L12 16.4l-1.7-5.6L5 9.2l5.3-1.6L12 2zM19 15l.9 2.8 2.8.9-2.8.9L19 22.4l-.9-2.8-2.8-.9 2.8-.9L19 15z"/></svg></div><div class="val">3</div></div>
+  <div class="tile"><div class="lbl">Calls blocked<svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.6 15.6 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.24 11.4 11.4 0 0 0 3.6.6 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.6 3.6a1 1 0 0 1-.25 1zM19.6 3.4l1.4 1.4-3.1 3.1a12.6 12.6 0 0 0-1.3-2.6L19.6 3.4zM3.4 4.9L5 3.3 21.7 20l-1.6 1.6-6.9-6.9a15.4 15.4 0 0 1-3-2.4L3.4 4.9z" transform="scale(.92) translate(1 1)"/></svg></div><div class="val">4</div></div>
+  <div class="tile"><div class="lbl">Needs reply<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 5h-2v6l5.2 3.1 1-1.6-4.2-2.5V7z"/></svg></div><div class="val">2</div></div>
+</div>
+
+<nav>
+  <a class="on" href="#"><svg viewBox="0 0 24 24"><path d="M12 3l9 8h-3v9a1 1 0 0 1-1 1h-4v-6h-2v6H7a1 1 0 0 1-1-1v-9H3l9-8z"/></svg>Home</a>
+  <a href="#"><svg viewBox="0 0 24 24"><path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V5z"/></svg>Inbox<span class="badge">99+</span></a>
+  <a href="#"><svg viewBox="0 0 24 24"><path d="M11 3h2v3h-2zM6 8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8zm3.2 7.2a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2zm4.8 0a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 0 0 0 3.2z" fill-rule="evenodd"/></svg>Agent</a>
+  <a href="#"><svg viewBox="0 0 24 24"><path d="M5 20V10h3.5v10H5zm6.2 0V4H15v16h-3.8zM18 20v-7h3.5v7H18z" transform="translate(-.8 0)"/></svg>Activity</a>
+  <a href="#"><svg viewBox="0 0 24 24"><path d="M12 8.5A3.5 3.5 0 1 0 12 15.5 3.5 3.5 0 0 0 12 8.5zm9 5.1l2-1.6-2-3.4-2.4 1a8 8 0 0 0-1.7-1L16.5 6 13 5.6 12.7 8a8 8 0 0 0-1.5 0L10.9 5.6 7.4 6 7 8.6a8 8 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a8.2 8.2 0 0 0 0 1.9l-2 1.6 2 3.4 2.4-1a8 8 0 0 0 1.7 1l.4 2.6 3.5.4.3-2.5a8 8 0 0 0 1.5 0l.3 2.5 3.5-.4.4-2.6a8 8 0 0 0 1.7-1l2.4 1 2-3.4-2-1.6a8.2 8.2 0 0 0 0-1.9z" transform="scale(.92) translate(1 1)"/></svg>Settings</a>
+</nav>
+</body></html>

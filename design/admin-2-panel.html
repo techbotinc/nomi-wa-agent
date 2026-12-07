@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin — Panel</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;font-family:'Manrope','Segoe UI',system-ui,sans-serif}
+  body{background:#F9F9FF;color:#191B23;max-width:430px;margin:0 auto;padding:20px 16px 40px}
+  .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+  .top .l{display:flex;align-items:center;gap:10px}
+  .back{color:#0B7A5C;font-weight:800;font-size:15px}
+  .top h1{font-size:20px;font-weight:800}
+  .lockbtn{border:1.5px solid #E0E2EC;color:#3D4A42;font-weight:700;font-size:13px;border-radius:99px;padding:8px 14px;background:#fff}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+  .stat{background:#fff;border-radius:16px;padding:14px 15px;box-shadow:0 2px 8px rgba(25,27,35,.04)}
+  .stat .n{font-size:24px;font-weight:800}
+  .stat .t{color:#5B6070;font-size:13px;font-weight:600;margin-top:1px}
+  .stat .n.green{color:#0B7A5C}.stat .n.red{color:#C0392B}
+  .card{background:#fff;border-radius:18px;padding:18px 16px;box-shadow:0 2px 10px rgba(25,27,35,.05);margin-bottom:14px}
+  .card h3{font-size:16.5px;font-weight:800;margin-bottom:4px}
+  .card .hint{color:#8A8FA3;font-size:12.5px;margin-bottom:12px}
+  .search{background:#EFF0F7;border-radius:11px;padding:11px 13px;color:#8A8FA3;font-size:14px;margin-bottom:12px}
+  .u{display:flex;align-items:center;gap:11px;padding:11px 0;border-top:1px solid #EFF0F4}
+  .u:first-of-type{border-top:none}
+  .av{width:42px;height:42px;border-radius:50%;background:#E2F5EE;color:#0B7A5C;font-weight:800;font-size:16px;display:flex;align-items:center;justify-content:center;flex:none}
+  .av.grey{background:#EFF0F7;color:#5B6070}
+  .u .info{flex:1;min-width:0}
+  .u .nm{font-weight:800;font-size:14.5px}
+  .u .sub{color:#5B6070;font-size:12.5px;margin-top:1px}
+  .chip{font-size:11px;font-weight:800;border-radius:99px;padding:4px 9px;flex:none}
+  .chip.live{background:#E2F5EE;color:#0B7A5C}
+  .chip.pair{background:#FFF3D6;color:#9A6B00}
+  .chip.out{background:#EFF0F7;color:#5B6070}
+  .chip.fail{background:#FDE8E4;color:#C0392B}
+  .acts{display:flex;gap:7px;margin-top:9px;flex-wrap:wrap}
+  .ab{border:1.5px solid #E0E2EC;background:#fff;color:#191B23;font-weight:700;font-size:12.5px;border-radius:99px;padding:7px 13px;white-space:nowrap;line-height:1.25}
+  .ab.green{border-color:#0F8F68;color:#0B7A5C}
+  textarea{width:100%;background:#EFF0F7;border:none;border-radius:12px;padding:12px 13px;font-size:14px;font-family:inherit;color:#8A8FA3;resize:none}
+  .post{background:#006C4C;color:#fff;text-align:center;font-weight:800;font-size:14.5px;border-radius:99px;padding:12px;margin-top:10px}
+  .ann{display:flex;gap:9px;align-items:flex-start;background:#F6F7FB;border-radius:12px;padding:11px 13px;margin-top:10px}
+  .ann p{flex:1;font-size:13.5px;color:#3D4A42;line-height:1.5}
+  .ann .x{color:#C0392B;font-weight:800;font-size:14px}
+  .sys{display:flex;justify-content:space-between;font-size:13.5px;padding:7px 0;border-top:1px solid #EFF0F4}
+  .sys:first-of-type{border-top:none}
+  .sys b{font-weight:800}
+  .sys .ok{color:#0B7A5C;font-weight:800}
+</style></head>
+<body>
+  <div class="top">
+    <div class="l"><span class="back">←</span><h1>Admin Panel</h1></div>
+    <div class="lockbtn">Lock panel</div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="n">3</div><div class="t">Total users</div></div>
+    <div class="stat"><div class="n">3</div><div class="t">Total agents</div></div>
+    <div class="stat"><div class="n green">1</div><div class="t">Agents live now</div></div>
+    <div class="stat"><div class="n">128</div><div class="t">Messages handled</div></div>
+  </div>
+
+  <div class="card">
+    <h3>Users &amp; agents</h3>
+    <div class="hint">Live status of every account — tap a user for actions.</div>
+    <div class="search">Search name, email or number…</div>
+
+    <div class="u">
+      <div class="av">N</div>
+      <div class="info">
+        <div class="nm">Nouman</div>
+        <div class="sub">+92 311 0907679 · 147 credits · joined 3 Dec</div>
+        <div class="acts"><span class="ab green">+ Credits</span><span class="ab">Restart agent</span><span class="ab">Sessions</span></div>
+      </div>
+      <span class="chip pair">PAIRING</span>
+    </div>
+
+    <div class="u">
+      <div class="av">J</div>
+      <div class="info">
+        <div class="nm">Jahangir Khan</div>
+        <div class="sub">+92 344 1953319 · 150 credits · joined 3 Dec</div>
+        <div class="acts"><span class="ab green">+ Credits</span><span class="ab">Restart agent</span><span class="ab">Sessions</span></div>
+      </div>
+      <span class="chip out">LOGGED OUT</span>
+    </div>
+
+    <div class="u">
+      <div class="av grey">R</div>
+      <div class="info">
+        <div class="nm">Nouman (2nd account)</div>
+        <div class="sub">therealnomi1@gmail.com · 150 credits · joined 3 Dec</div>
+        <div class="acts"><span class="ab green">+ Credits</span><span class="ab">Restart agent</span><span class="ab">Sessions</span></div>
+      </div>
+      <span class="chip fail">FAILED</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Announcement</h3>
+    <div class="hint">Shown on every user's dashboard.</div>
+    <textarea rows="2">Write an announcement for all users…</textarea>
+    <div class="post">Post announcement</div>
+    <div class="ann"><p>Welcome to Nomi WA Agent! Pairing login is now live.</p><span class="x">✕</span></div>
+  </div>
+
+  <div class="card">
+    <h3>System</h3>
+    <div class="sys"><span>Server</span><span class="ok">Online</span></div>
+    <div class="sys"><span>Server uptime</span><b>26 min</b></div>
+    <div class="sys"><span>Agents connected</span><b>0 of 3</b></div>
+    <div class="sys"><span>WhatsApp version in use</span><b>2.3000.1056491763</b></div>
+  </div>
+</body></html>

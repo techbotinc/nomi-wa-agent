@@ -1,0 +1,11 @@
+# Runtime pin: Node 24 is REQUIRED. The WhatsApp Calls feature
+# (saas/server/src/callengine.js) uses zapo-js, whose store is
+# better-sqlite3 13.2.0 — its native layer SEGFAULTS on Node 20.20.2 the
+# moment a Database is constructed (locally reproduced, exit 139; the
+# same binary works on Node 24). The call engine also refuses to start
+# on Node < 24 as a second line of defence, but the whole server should
+# run on 24. package.json "engines" and .nvmrc say the same thing; this
+# is belt and braces so nixpacks selects nodejs_24 no matter which
+# signal it reads. (Same pin as experiments/wa-call-lab, proven live.)
+[phases.setup]
+nixPkgs = ["nodejs_24"]

@@ -43,7 +43,7 @@ export function localReply(text) {
 
 const GEMINI_FALLBACKS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.5-flash'];
 
-async function geminiOnce(cfg, model, parts, systemText) {
+async function geminiOnce(cfg, model, contents, systemText) {
   // The API key travels in a header, never in the URL — URLs get written
   // into proxy/server logs, headers do not.
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
@@ -52,7 +52,7 @@ async function geminiOnce(cfg, model, parts, systemText) {
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.geminiKey },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: systemText }] },
-      contents: [{ parts }],
+      contents,
     }),
   });
   if (!res.ok) throw new Error(`Gemini HTTP ${res.status} (${model})`);
@@ -62,17 +62,24 @@ async function geminiOnce(cfg, model, parts, systemText) {
   return out;
 }
 
-async function geminiParts(cfg, parts, systemText) {
+// Multi-turn variant: contents is a full Gemini contents array
+// ([{role, parts}, ...]). geminiParts below is the single-turn wrapper
+// every existing caller uses — its behaviour is unchanged.
+async function geminiTurns(cfg, contents, systemText) {
   const chain = [...new Set([cfg.model || GEMINI_FALLBACKS[0], ...GEMINI_FALLBACKS])];
   let lastErr;
   for (const model of chain) {
     try {
-      return await geminiOnce(cfg, model, parts, systemText);
+      return await geminiOnce(cfg, model, contents, systemText);
     } catch (e) {
       lastErr = e;
     }
   }
   throw lastErr || new Error('Gemini: no model worked');
+}
+
+async function geminiParts(cfg, parts, systemText) {
+  return geminiTurns(cfg, [{ parts }], systemText);
 }
 
 async function openaiReply(cfg, text, systemText) {
@@ -108,14 +115,17 @@ export async function getReply(cfg, text, opts = {}) {
   return localReply(text);
 }
 
-export async function transcribeVoiceNote(cfg, buffer) {
+// Transcribe an audio buffer with an explicit MIME type. Voice notes are
+// audio/ogg; call utterances (callengine.js) are audio/wav. Whisper accepts
+// both, so the OpenAI fallback is shared.
+export async function transcribeAudio(cfg, buffer, mime = 'audio/ogg') {
   if (cfg.geminiKey) {
     try {
       const out = await geminiParts(
         cfg,
         [
           { text: 'Transcribe this voice message exactly as spoken. Output ONLY the transcript text, in the language and script that was spoken.' },
-          { inline_data: { mime_type: 'audio/ogg', data: Buffer.from(buffer).toString('base64') } },
+          { inline_data: { mime_type: mime, data: Buffer.from(buffer).toString('base64') } },
         ],
         'You are a transcription engine. Output only the transcript.',
       );
@@ -124,8 +134,9 @@ export async function transcribeVoiceNote(cfg, buffer) {
   }
   if (cfg.openaiKey) {
     try {
+      const ext = mime.includes('wav') ? 'wav' : 'ogg';
       const form = new FormData();
-      form.append('file', new Blob([buffer], { type: 'audio/ogg' }), 'voice.ogg');
+      form.append('file', new Blob([buffer], { type: mime }), 'voice.' + ext);
       form.append('model', 'whisper-1');
       const res = await fetch('https://api.openai.com/v1/audio/transcriptions', {
         method: 'POST',
@@ -138,6 +149,93 @@ export async function transcribeVoiceNote(cfg, buffer) {
     } catch {
       return null;
     }
+  }
+  return null;
+}
+
+export async function transcribeVoiceNote(cfg, buffer) {
+  return transcribeAudio(cfg, buffer, 'audio/ogg');
+}
+
+// ---------- Voice calls (callengine.js) ----------
+// Same on-behalf persona and scope rules as the text agent (systemOf with
+// onBehalf=true), plus live-voice constraints: short spoken sentences only.
+// history: [{role: 'user'|'model', text}] — the call so far.
+export async function getVoiceReply(cfg, history, userText) {
+  const firstContact = !history || history.length === 0;
+  const systemText =
+    systemOf(cfg, true, firstContact) +
+    ' You are speaking on a live VOICE call, not a text chat: every reply must be one or two short spoken sentences, plain words only — no lists, no markdown, no emojis, no links.';
+  const mode = aiMode(cfg);
+  try {
+    if (mode === 'gemini') {
+      const contents = [
+        ...(history || []).map((h) => ({ role: h.role === 'model' ? 'model' : 'user', parts: [{ text: h.text }] })),
+        { role: 'user', parts: [{ text: userText }] },
+      ];
+      return await geminiTurns(cfg, contents, systemText);
+    }
+    if (mode === 'openai') {
+      const res = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.openaiKey}` },
+        body: JSON.stringify({
+          model: 'gpt-4o-mini',
+          messages: [
+            { role: 'system', content: systemText },
+            ...(history || []).map((h) => ({ role: h.role === 'model' ? 'assistant' : 'user', content: h.text })),
+            { role: 'user', content: userText },
+          ],
+        }),
+      });
+      if (!res.ok) throw new Error(`OpenAI HTTP ${res.status}`);
+      const data = await res.json();
+      const out = data?.choices?.[0]?.message?.content?.trim();
+      if (!out) throw new Error('OpenAI returned an empty reply');
+      return out;
+    }
+  } catch (err) {
+    return `${localReply(userText)}\n(AI provider error: ${err.message} — local fallback used)`;
+  }
+  return localReply(userText);
+}
+
+// Gemini text-to-speech for call audio. Model chain + request shape are
+// the ones proven in the wa-call-lab experiment (2026-12-07). Returns
+// { pcmBytes: Buffer (raw 16-bit L16), sampleRate, mimeType, model } or
+// null when no Gemini key is set / every model failed. Gemini-only: there
+// is no OpenAI TTS fallback in v1.
+const TTS_MODELS = ['gemini-2.5-flash-preview-tts', 'gemini-3.1-flash-tts-preview', 'gemini-3.8-flash-tts'];
+export async function synthesizeSpeech(cfg, text, voice = 'Kore') {
+  if (!cfg.geminiKey) return null;
+  for (const model of TTS_MODELS) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cfg.geminiKey },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: String(text || '') }] }],
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
+          },
+        }),
+      });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const inline = parts.map((p) => p.inlineData || p.inline_data).find(Boolean);
+      if (!inline?.data) continue;
+      const mimeType = inline.mimeType || inline.mime_type || 'audio/L16;rate=24000';
+      const rateMatch = /rate=(\d+)/.exec(mimeType);
+      return {
+        pcmBytes: Buffer.from(inline.data, 'base64'),
+        sampleRate: rateMatch ? parseInt(rateMatch[1], 10) : 24000,
+        mimeType,
+        model,
+      };
+    } catch { /* try the next TTS model */ }
   }
   return null;
 }

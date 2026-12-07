@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WA Login — Step 2</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;font-family:'Manrope','Segoe UI',system-ui,sans-serif}
+  body{background:#F9F9FF;color:#191B23;max-width:430px;margin:0 auto;padding:30px 18px 40px}
+  .back{color:#0B7A5C;font-weight:700;font-size:16px;margin-bottom:20px}
+  .card{background:#fff;border-radius:20px;padding:26px 22px 24px;box-shadow:0 2px 10px rgba(25,27,35,.05)}
+  .card h2{font-size:22px;font-weight:800;margin-bottom:7px}
+  .card .sub{color:#3D4A42;font-size:15px;line-height:1.5}
+  .card .sub b{color:#191B23}
+  .code{display:flex;gap:7px;justify-content:center;margin:22px 0 6px;align-items:center}
+  .box{width:38px;height:48px;border-radius:11px;background:#EFF0F7;display:flex;align-items:center;justify-content:center;font-size:21px;font-weight:800}
+  .dash{color:#B9BDCB;font-weight:800;font-size:18px}
+  .steps{margin-top:18px}
+  .step{display:flex;gap:12px;padding:9px 0;align-items:flex-start}
+  .n{width:26px;height:26px;border-radius:50%;background:#E2F5EE;color:#0B7A5C;font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;flex:none;margin-top:1px}
+  .step p{font-size:14.5px;color:#3D4A42;line-height:1.5}
+  .step p b{color:#191B23}
+  .warn{background:#FFF6E8;border:1px solid #F3D9A8;border-radius:14px;padding:13px 15px;margin-top:18px;display:flex;gap:10px}
+  .warn svg{width:21px;height:21px;fill:#B26A00;flex:none;margin-top:1px}
+  .warn p{font-size:13.5px;color:#7A5200;line-height:1.55}
+  .wait{display:flex;align-items:center;gap:10px;margin-top:20px;color:#5B6070;font-size:14.5px;font-weight:600}
+  .spin{width:18px;height:18px;border-radius:50%;border:3px solid #D9F0E6;border-top-color:#0B7A5C;flex:none}
+  .alt{text-align:center;color:#0B7A5C;font-weight:700;margin-top:18px;font-size:15px}
+</style></head>
+<body>
+  <div class="back">← Back</div>
+  <div class="card">
+    <h2>Link your WhatsApp</h2>
+    <p class="sub">Enter this code in WhatsApp on <b>+92 311 0907679</b>:</p>
+    <div class="code">
+      <div class="box">K</div><div class="box">T</div><div class="box">4</div><div class="box">M</div>
+      <span class="dash">–</span>
+      <div class="box">9</div><div class="box">X</div><div class="box">P</div><div class="box">2</div>
+    </div>
+    <div class="steps">
+      <div class="step"><div class="n">1</div><p>Open <b>WhatsApp</b> on your phone</p></div>
+      <div class="step"><div class="n">2</div><p>Go to <b>Settings → Linked devices → Link a device</b></p></div>
+      <div class="step"><div class="n">3</div><p>Tap <b>"Link with phone number instead"</b> and enter the code above</p></div>
+    </div>
+    <div class="warn">
+      <svg viewBox="0 0 24 24"><path d="M12 2L1 21h22L12 2zm1 14h-2v2h2v-2zm0-7h-2v5h2V9z"/></svg>
+      <p><b>Stay safe:</b> only enter this code if YOU opened this page yourself. Never enter a code someone sent you — that is a known scam to hijack WhatsApp accounts.</p>
+    </div>
+    <div class="wait"><div class="spin"></div>Waiting for connection…</div>
+    <div class="alt">Use QR code instead</div>
+  </div>
+</body></html>
