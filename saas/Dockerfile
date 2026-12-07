@@ -5,6 +5,7 @@
 FROM node:24-slim
 WORKDIR /app
 COPY server/package*.json ./server/
+RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ && rm -rf /var/lib/apt/lists/*
 RUN cd server && npm ci --omit=dev
 COPY server ./server
 COPY web ./web
