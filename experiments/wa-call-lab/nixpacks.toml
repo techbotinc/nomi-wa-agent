@@ -1,0 +1,11 @@
+# Runtime pin: this lab is proven end-to-end on Node 24 (paired + accepted
+# a live call). better-sqlite3 13.2.0's native layer SEGFAULTS on
+# Node 20.20.2 the moment a Database is constructed — that is the first
+# thing client.connect() does via the sqlite store, which is why the
+# service crash-looped ~35 ms after boot on Railway's Node 20 image
+# (reproduced locally under Node 20.20.2, exit 139, both with the bundled
+# prebuild and with a from-source build; same binary works on Node 24).
+# package.json "engines" and .nvmrc say the same thing; this is belt and
+# braces so nixpacks selects nodejs_24 no matter which signal it reads.
+[phases.setup]
+nixPkgs = ["nodejs_24"]
