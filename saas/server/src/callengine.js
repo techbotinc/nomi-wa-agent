@@ -1,31 +1,33 @@
-// WhatsApp call answering for one user+slot (zapo-js linked device).
+// WhatsApp call answering for one user+slot — on the agent's SHARED
+// zapo-js client (Option B, owner order 2026-12-07).
 //
 // Adapted from the wa-call-lab experiment (~/workspace/apps/wa-call-lab),
-// which proved this stack live on 2026-12-07: the lab paired to the
-// owner's number on Railway, answered a real call after a delay, played a
-// Gemini-TTS greeting and the caller heard the voice.
+// which proved this stack live on 2026-12-07: pairing-code flow, answered
+// a real call after a delay, played a Gemini-TTS greeting and the caller
+// heard the voice.
+//
+// WHAT CHANGED IN OPTION B: this engine used to run its OWN zapo client
+// with its OWN linked device and pairing. That is gone. The agent
+// (src/agent.js) now runs ONE zapo client per user — one linked device,
+// one pairing — and this engine ATTACHES to that shared client to consume
+// its VoIP events. Chat and calls live on the same session; dashboard
+// logout logs out that one session (the agent owns it), and there is no
+// separate calls pairing, calls session store or calls logout anymore.
 //
 // SAFETY DESIGN (read before touching):
-//  - zapo-js is loaded LAZILY via dynamic import() inside try/catch, only
-//    when a user enables calls or asks to pair. Nothing at module scope
-//    touches zapo or better-sqlite3, so importing this file is free.
-//  - zapo's store is better-sqlite3 13.2.0, whose native layer SEGFAULTS
-//    the whole process on Node < 24 the moment a Database is constructed
-//    (reproduced locally: Node 20.20.2 -> exit 139; Node 24 -> fine).
-//    A segfault cannot be caught, so start() refuses to run on Node < 24
-//    BEFORE any zapo code is imported or any store is constructed. On an
-//    old runtime the calls feature reports 'unsupported' and the
-//    messaging server is completely unaffected.
-//  - Every other failure (import error, connect error, voip error) is
-//    caught and lands in this.lastError / status — start() never throws.
+//  - This module never imports zapo-js: it only talks to the client
+//    object the agent hands it via attach(), so importing this file is
+//    free and the Node>=24 / better-sqlite3 guard lives in the agent's
+//    client construction (src/zapoclient.js), before any store exists.
 //  - This client is a LINKED DEVICE on the user's number. Rejecting a
 //    call here would decline it on the user's phone too, so the policy
-//    NEVER rejects: calls we do not answer are ignored and keep ringing
-//    on the phone, exactly like the lab.
+//    NEVER rejects a call it was not asked to reject: calls we do not
+//    answer are ignored and keep ringing on the phone, exactly like the
+//    lab. The ONE exception is the user's own chat setting "Reject
+//    calls": while call answering is OFF and that setting is ON, calls
+//    are declined — preserving the old Baileys rejectCall behaviour.
 //  - Calls are NOT charged against the credit balance in v1 (product
-//    decision — the dashboard copy says so too).
-import fs from 'node:fs';
-import path from 'node:path';
+//    decision).
 import {
   CALL_SAMPLE_RATE,
   TICK_SAMPLES,
@@ -260,45 +262,44 @@ class CallSession {
   }
 }
 
-// ---------- per-user call engine ----------
+// ---------- per-user call engine (attaches to the agent's client) ----------
 
 export class CallEngine {
   /**
    * All host wiring arrives as callbacks so this module stays decoupled
    * from the runner's store:
-   *   dir          — <agentDir>/calls ; zapo sqlite auth lives here
    *   label        — console-log identity (see AgentInstance.clog rules)
    *   settings()   — live settings snapshot (calls* + numbers filter)
    *   aiCfg()      — live ai.js cfg for the user's agent
    *   ownerName()  — display name for the greeting (may be '')
+   *   isConnected()— the agent's shared client is connected
+   *   agentNumber()— the agent's own number (digits)
+   *   rejectCalls()— the chat setting: decline calls while answering is off
+   *   onRejected(callerDigits) — agent counters/activity for a decline
    *   log(line)    — owner-visible dashboard log line (agent's log())
    *   activity(t)  — push into the user's activity feed
    *   appendCallLog(entry), bumpCalls() — persistence + daily counters
    */
-  constructor({ userId, slot = 1, label, dir, settings, aiCfg, ownerName, log, activity, appendCallLog, bumpCalls }) {
+  constructor({ userId, slot = 1, label, settings, aiCfg, ownerName, isConnected, agentNumber, rejectCalls, onRejected, log, activity, appendCallLog, bumpCalls }) {
     this.userId = userId;
     this.slot = slot || 1;
     this.label = label || userId;
-    this.dir = dir;
     this.settings = settings;
     this.aiCfg = aiCfg;
     this.ownerName = ownerName || (() => '');
+    this.isConnected = isConnected || (() => false);
+    this.agentNumber = agentNumber || (() => '');
+    this.rejectCalls = rejectCalls || (() => false);
+    this.onRejected = onRejected || (() => {});
     this.log = log || (() => {});
     this.activity = activity || (() => {});
     this.appendCallLog = appendCallLog || (() => {});
     this.bumpCalls = bumpCalls || (() => {});
-    // disabled|unsupported|load_error|unpaired|waiting_pairing|connecting|connected|error|stopped
-    this.status = 'disabled';
-    this.pairingCode = null;
-    this.pairingAt = 0;
-    this.number = '';
     this.lastError = null;
-    this.client = null;
-    this.zapo = null; // lazily imported modules { WaClient, createStore, createSqliteStore, voipPlugin, ConsoleLogger }
+    this.client = null; // the agent's shared zapo client, via attach()
     this.sessions = new Map(); // callId -> CallSession
     this.pendingAccepts = new Map(); // callId -> timeout handle
-    this.started = false;
-    this.codeRequested = false;
+    this._bound = null; // bound voip handlers, for detach()
   }
 
   clog(event, extra = '') {
@@ -306,17 +307,25 @@ export class CallEngine {
   }
 
   serialize() {
+    let status;
+    if (nodeMajor() < MIN_NODE_MAJOR) status = 'unsupported';
+    else if (!this.settings().callsEnabled) status = 'disabled';
+    else if (this.isConnected()) status = 'connected';
+    else if (this.client) status = 'connecting';
+    else status = 'unpaired';
     return {
-      status: this.status,
-      pairingCode: this.status === 'waiting_pairing' ? this.pairingCode : null,
-      number: this.number,
+      status,
+      // Calls share the agent's single pairing now — there is never a
+      // separate calls pairing code.
+      pairingCode: null,
+      number: this.agentNumber() || '',
       lastError: this.lastError,
       nodeOk: nodeMajor() >= MIN_NODE_MAJOR,
     };
   }
 
   isAnswering() {
-    return !!this.settings().callsEnabled && this.status === 'connected';
+    return !!this.settings().callsEnabled && !!this.client && this.isConnected();
   }
 
   greetingText() {
@@ -334,158 +343,60 @@ export class CallEngine {
     };
   }
 
-  async loadZapo() {
-    if (this.zapo) return this.zapo;
-    const [zapoJs, storeSqlite, voip] = await Promise.all([
-      import('zapo-js'),
-      import('@zapo-js/store-sqlite'),
-      import('@zapo-js/voip'),
-    ]);
-    this.zapo = {
-      WaClient: zapoJs.WaClient,
-      ConsoleLogger: zapoJs.ConsoleLogger,
-      createStore: zapoJs.createStore,
-      createSqliteStore: storeSqlite.createSqliteStore,
-      voipPlugin: voip.voipPlugin,
-    };
-    return this.zapo;
-  }
-
   /**
-   * Start the zapo client. NEVER throws — every failure is recorded in
-   * status/lastError so the messaging server is unaffected.
-   * { connect: false } loads modules + builds the client without opening
-   * a WhatsApp connection (used by local verification only).
+   * Attach to the agent's shared zapo client and consume its VoIP
+   * events. Idempotent per client object — the agent calls this every
+   * time it (re)builds its client, and on every reconnect the same
+   * client is re-attached without double-wiring.
    */
-  async start({ connect = true } = {}) {
-    if (this.started) return this.serialize();
-    // Node-version guard FIRST: on Node < 24 the sqlite store segfaults
-    // the process at construction time and no try/catch can save us.
-    if (nodeMajor() < MIN_NODE_MAJOR) {
-      this.status = 'unsupported';
-      this.lastError = `Call answering needs Node ${MIN_NODE_MAJOR}+ — this server is running Node ${process.versions.node}. Calls stay off; messaging is unaffected.`;
-      this.clog('unsupported', `node=${process.versions.node}`);
-      return this.serialize();
-    }
-    try {
-      const z = await this.loadZapo();
-      fs.mkdirSync(this.dir, { recursive: true });
-      const store = z.createStore({
-        backends: { sqlite: z.createSqliteStore({ path: path.join(this.dir, 'state.sqlite') }) },
-        providers: {
-          auth: 'sqlite', signal: 'sqlite', preKey: 'sqlite', session: 'sqlite',
-          identity: 'sqlite', senderKey: 'sqlite', appState: 'sqlite',
-          privacyToken: 'sqlite', messages: 'none', threads: 'none', contacts: 'none',
-        },
-      });
-      const client = new z.WaClient(
-        { store, sessionId: 'nomi-calls', plugins: [z.voipPlugin({ maxConcurrentCalls: 1, logLevel: 'warn' })] },
-        new z.ConsoleLogger('warn'),
-      );
-      this.client = client;
-      this.wireEvents(client);
-      this.started = true;
-      const registered = (() => { try { return !!client.auth.getState(false)?.registered; } catch { return false; } })();
-      this.status = registered ? 'connecting' : 'unpaired';
-      this.clog('starting', `registered=${registered} connect=${connect}`);
-      if (connect) {
-        // Not awaited: connect() settles via the connection events, and a
-        // rejection must never surface as an unhandled rejection.
-        client.connect().then(() => this.clog('connect_resolved')).catch((e) => {
-          this.status = 'error';
-          this.lastError = clogReason(e);
-          this.clog('failed', `reason=connect_error detail=${clogReason(e)}`);
-        });
-      }
-      return this.serialize();
-    } catch (e) {
-      this.status = 'load_error';
-      this.lastError = clogReason(e);
-      this.clog('failed', `reason=load_error detail=${clogReason(e)}`);
-      return this.serialize();
-    }
-  }
-
-  wireEvents(client) {
-    client.on('connection', (event) => {
-      this.log(`[calls] connection ${event.status}${event.reason ? ' (' + event.reason + ')' : ''}`);
-      if (event.status === 'open') {
-        this.status = 'connected';
-        this.pairingCode = null;
-        this.codeRequested = false;
-        try { this.number = digits(client.auth.getCurrentCredentials()?.meJid || ''); } catch { /* keep old */ }
-        this.clog('connected', `number=${this.number || '?'}`);
-        this.log(`[calls] connected${this.number ? ' as ' + this.number : ''} — call answering ${this.settings().callsEnabled ? 'ON' : 'off (pairing only)'}`);
-      } else if (event.status === 'close') {
-        if (this.status === 'connected') this.status = 'connecting';
-        this.clog('closed', `reason=${clogReason(event.reason || '')}`);
-      }
-    });
-    client.on('auth_paired', ({ credentials }) => {
-      this.number = digits(credentials?.meJid || '');
-      this.pairingCode = null;
-      this.clog('paired', `number=${this.number || '?'}`);
-      this.log('[calls] paired — call answering device linked');
-      this.activity('WhatsApp Calls paired');
-    });
-    client.on('auth_pairing_code', ({ code }) => {
-      // The code VALUE goes only to the owner's dashboard (via serialize),
-      // never to the server console — same rule as the Baileys agent.
-      this.pairingCode = code;
-      this.pairingAt = Date.now();
-      this.status = 'waiting_pairing';
-      this.clog('pairing_code', 'via=code');
-      this.log('[calls] pairing code ready — shown on the dashboard');
-    });
-    client.on('voip_call_error', (err) => {
-      this.log(`[calls] voip error: ${clogReason(err)}`);
-      this.clog('voip_error', `detail=${clogReason(err)}`);
-    });
-    client.on('voip_call_incoming', (call) => this.onIncomingCall(call));
-    client.on('voip_call_inbound_audio', ({ call, pcm }) => {
+  attach(client) {
+    if (!client || this.client === client) return;
+    this.detach();
+    this.client = client;
+    const onIncoming = (call) => this.onIncomingCall(call);
+    const onAudio = ({ call, pcm }) => {
       const session = this.sessions.get(call.callId);
       if (session) session.handleInboundPcm(pcm);
-    });
-    client.on('voip_call_ended', (call) => this.onCallEnded(call));
+    };
+    const onEnded = (call) => this.onCallEnded(call);
+    const onError = (err) => {
+      this.lastError = clogReason(err);
+      this.log(`[calls] voip error: ${clogReason(err)}`);
+      this.clog('voip_error', `detail=${clogReason(err)}`);
+    };
+    this._bound = { onIncoming, onAudio, onEnded, onError };
+    client.on('voip_call_incoming', onIncoming);
+    client.on('voip_call_inbound_audio', onAudio);
+    client.on('voip_call_ended', onEnded);
+    client.on('voip_call_error', onError);
+    this.clog('attached');
   }
 
-  /**
-   * Dashboard "Pair calls": make sure the client is running, then ask
-   * WhatsApp for a pairing code for the user's own number (same trigger
-   * as the lab: request on the first auth_qr / auth_pairing_required).
-   * The code itself arrives via the auth_pairing_code event and is read
-   * back through serialize() / the status endpoint.
-   */
-  async requestPairing() {
-    const s = this.settings();
-    const number = digits(s.pairingNumber || '');
-    if (!number) {
-      this.lastError = 'No WhatsApp number is set on the agent yet — set up the agent first.';
-      return this.serialize();
-    }
-    if (this.status === 'connected') return this.serialize();
-    if (!this.started) await this.start();
-    if (!this.client) return this.serialize(); // unsupported / load_error already recorded
-    if (this.codeRequested) return this.serialize();
-    this.codeRequested = true;
-    const client = this.client;
-    const requestOnce = async (via) => {
+  detach() {
+    if (this.client && this._bound) {
       try {
-        this.log(`[calls] requesting pairing code (via ${via})`);
-        await client.auth.requestPairingCode(number);
-      } catch (e) {
-        this.codeRequested = false;
-        this.lastError = clogReason(e);
-        this.clog('failed', `reason=pairing_code_error detail=${clogReason(e)}`);
-      }
-    };
-    // auth_qr re-fires on every QR refresh (~20s) while unregistered, so
-    // these once-handlers catch the next offer even when the client was
-    // started (and connected) before the user pressed "Pair calls".
-    client.once('auth_pairing_required', () => requestOnce('auth_pairing_required'));
-    client.once('auth_qr', () => requestOnce('auth_qr'));
-    if (this.status === 'unpaired' || this.status === 'connecting') this.status = 'waiting_pairing';
-    return this.serialize();
+        this.client.off('voip_call_incoming', this._bound.onIncoming);
+        this.client.off('voip_call_inbound_audio', this._bound.onAudio);
+        this.client.off('voip_call_ended', this._bound.onEnded);
+        this.client.off('voip_call_error', this._bound.onError);
+      } catch { /* ignore */ }
+    }
+    this._bound = null;
+    this.client = null;
+    for (const t of this.pendingAccepts.values()) clearTimeout(t);
+    this.pendingAccepts.clear();
+    for (const session of this.sessions.values()) {
+      const entry = session.dispose('(engine detaching)');
+      if (entry) this.appendCallLog(entry);
+    }
+    this.sessions.clear();
+  }
+
+  // Runner compat: stopping the engine = detach from the shared client.
+  // The client itself belongs to the agent and is NOT touched here.
+  async stop() {
+    this.detach();
+    this.clog('closed', 'action=stopped');
   }
 
   onIncomingCall(call) {
@@ -494,7 +405,21 @@ export class CallEngine {
     this.log(`[calls] incoming call from=${caller || '?'} group=${!!call.isGroupCall} id=${call.callId}`);
     const s = this.settings();
     if (!s.callsEnabled) {
-      this.log('[calls] call answering is OFF — leaving the call to ring');
+      // Answering OFF. The chat setting "Reject calls" still applies
+      // (the old Baileys device declined the call in this case); with it
+      // off, the call is simply left ringing on the user's phone.
+      if (this.rejectCalls()) {
+        try { void this.client?.voip.rejectCall(call.callId); } catch { /* best effort */ }
+        this.onRejected(caller);
+        this.log(`CALL REJECTED from=${caller || 'unknown'} id=${call.callId}`);
+        this.clog('rejected', `from=${caller || 'unknown'}`);
+      } else {
+        this.log('[calls] call answering is OFF — leaving the call to ring');
+      }
+      return;
+    }
+    if (!this.client || !this.isConnected()) {
+      this.log('[calls] call answering is ON but the agent is not connected — leaving the call to ring');
       return;
     }
     const busy = this.sessions.size > 0 || this.pendingAccepts.size > 0;
@@ -544,40 +469,5 @@ export class CallEngine {
         this.activity(`Call answered from ${entry.caller || 'unknown'} (${entry.durationSec}s)`);
       }
     }
-  }
-
-  async stop() {
-    for (const t of this.pendingAccepts.values()) clearTimeout(t);
-    this.pendingAccepts.clear();
-    for (const session of this.sessions.values()) {
-      const entry = session.dispose('(engine stopping)');
-      if (entry) this.appendCallLog(entry);
-    }
-    this.sessions.clear();
-    if (this.client) {
-      try { await this.client.disconnect(); } catch { /* best effort */ }
-      this.client = null;
-    }
-    this.started = false;
-    this.codeRequested = false;
-    this.pairingCode = null;
-    if (this.status !== 'unsupported' && this.status !== 'load_error') this.status = this.settings().callsEnabled ? 'unpaired' : 'disabled';
-    this.clog('closed', 'action=stopped');
-  }
-
-  /**
-   * Dashboard-logout path (owner's rule: logout ends every WhatsApp
-   * session): best-effort server-side logout of the zapo linked device,
-   * then disconnect and wipe the local call auth so it cannot resurrect.
-   */
-  async logoutAndWipe() {
-    if (this.client) {
-      try { await this.client.logout(); } catch { /* unreachable WhatsApp — local wipe below still ends it */ }
-    }
-    await this.stop();
-    try { fs.rmSync(this.dir, { recursive: true, force: true }); } catch { /* ignore */ }
-    this.status = 'disabled';
-    this.number = '';
-    this.clog('logout', 'reason=dashboard_logout');
   }
 }

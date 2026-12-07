@@ -1,22 +1,15 @@
-// Ek user ka WhatsApp agent instance (Baileys linked-device).
+// Ek user ka WhatsApp agent instance (zapo-js linked-device).
 // Single-tenant wale agent ka sara behaviour yahan per-instance hai:
 // 2-minute rule, on-behalf jawab (sirf numaindagi), tasveer/voice samajhna,
-// allowlist + LID pehchan, owner commands, call reject + log.
+// allowlist + LID pehchan, owner commands. Calls isi client par chalte
+// hain (callengine.js attach hota hai) — EK linked device, EK pairing,
+// chat + calls dono (Option B, owner order 2026-12-07; pehle chat Baileys
+// par tha aur calls ke liye alag zapo pairing thi).
 import fs from 'node:fs';
 import path from 'node:path';
-import pino from 'pino';
 import QRCode from 'qrcode';
-import makeWASocket, {
-  useMultiFileAuthState,
-  DisconnectReason,
-  fetchLatestBaileysVersion,
-  downloadMediaMessage,
-  getContentType,
-  Browsers,
-} from '@whiskeysockets/baileys';
 import { getReply, transcribeVoiceNote, describeImage, summarizeText, aiMode } from './ai.js';
-
-export const FALLBACK_VERSION = [2, 3000, 1056491763];
+import { loadZapo, buildWaClient, nodeOk, MIN_NODE_MAJOR } from './zapoclient.js';
 const digits = (jid = '') => String(jid).split('@')[0].split(':')[0].replace(/\D/g, '');
 // Short, single-line reason text for console lifecycle logs (see clog()).
 const clogReason = (e) => String((e && e.message) || e || 'unknown').replace(/[\r\n]+/g, ' ').slice(0, 120);
@@ -36,18 +29,24 @@ export const parseNumberList = (v) => {
   return [...new Set(out)];
 };
 
-function senderDigits(msg, lidMap) {
-  const key = msg?.key || {};
-  const jid = key.remoteJid || '';
+// Sender identity from a zapo message key. zapo keys carry the PN<->LID
+// alternate JIDs built in (remoteJidAlt / participantAlt — the field is
+// the OTHER form of the same identity), which replaces Baileys'
+// senderPn / participantPn fields. The lidMap (learned from those same
+// alternates) stays as a fallback for events where the alt is absent.
+function senderDigitsFromKey(key, lidMap) {
+  const jid = key?.remoteJid || '';
   const d = (v) => String(v ?? '').replace(/\D/g, '');
-  if (jid.endsWith('@g.us')) {
-    if (key.participantPn) return d(key.participantPn);
+  if (key?.isGroup || jid.endsWith('@g.us')) {
     const p = key.participant || '';
-    if (p.endsWith('@lid')) return lidMap.get(d(p)) || d(p);
+    if (p.endsWith('@lid')) {
+      if (key.participantAlt && key.participantAlt.endsWith('@s.whatsapp.net')) return d(key.participantAlt);
+      return lidMap.get(d(p)) || d(p);
+    }
     return d(p) || d(jid);
   }
   if (jid.endsWith('@lid')) {
-    if (key.senderPn) return d(key.senderPn);
+    if (key.remoteJidAlt && key.remoteJidAlt.endsWith('@s.whatsapp.net')) return d(key.remoteJidAlt);
     return lidMap.get(d(jid)) || d(jid);
   }
   return d(jid);
@@ -75,7 +74,7 @@ export class AgentInstance {
     this.label = label || userId;
     this.startReason = null; // runner / restart() / repair() set this before start()
     this.dir = dir; // data/users/<id>/agent/
-    this.authDir = path.join(dir, 'auth_info');
+    this.authDir = path.join(dir, 'wa_auth'); // zapo sqlite store (state.sqlite) — purana Baileys auth_info abandoned by design
     this.settings = settings; // {pairingNumber, allowlist, agentInstructions, geminiModel, autoReplyDelaySeconds, rejectCalls, replyGroups}
     // v2 defaults — purane records par bhi lagu ho jate hain
     const s = this.settings;
@@ -115,18 +114,17 @@ export class AgentInstance {
     this.counters = { messagesReceived: 0, repliesSent: 0, callsRejected: 0 };
     this.startedAt = null;
     this.logs = [];
-    this.sock = null;
+    this.client = null; // the single shared zapo client (chat + calls)
+    this.clientGen = 0; // generation guard: events from a stale client are ignored
+    this.clientStale = false; // true after logout-type events: next connect builds a fresh client
+    this.wiredClient = null; // the client object the event handlers are wired on
+    this.zapo = null; // loaded zapo modules, set on first connect
+    this.waVersionCache = null;
+    this.reconnectTimer = null;
     this.stopped = true;
     this.freshRetries = 0;
     this.reconnectAttempts = 0;
     this.codeRequested = false;
-    // WA version rotation (see connect() + the close handler): candidates
-    // are [FALLBACK_VERSION, fetched latest]. versionIndex picks the
-    // candidate for the next connect(); versionTried holds the versions
-    // already tried since the last successful open.
-    this.fetchedVersion = null; // null = not fetched successfully yet
-    this.versionIndex = 0;
-    this.versionTried = new Set();
     this.pending = new Map();
     this.greeted = new Set();
     this.lidMap = new Map();
@@ -155,13 +153,12 @@ export class AgentInstance {
     // Both stay null outside the SaaS runner (no gating, no charging).
     this.creditGate = null;
     this.creditCharge = null;
-    // Optional callback set by the runner: returns true while the user's
-    // call engine (callengine.js) is enabled AND connected. While it is,
-    // this Baileys device must NOT reject incoming calls — rejecting here
-    // would kill the call before the call engine's answer delay elapses
-    // (the exact failure the call lab's pre-flight warned about).
-    this.callEngineActive = null;
-    this.logger = pino({ level: 'silent' });
+    // The call engine (callengine.js), set by the runner. It owns no
+    // client of its own: it attaches to THIS instance's zapo client and
+    // consumes its VoIP events, so chat and calls share one linked
+    // device / one pairing. Call answering, the reject-calls setting and
+    // the never-reject policy all live in the engine now.
+    this.callEngine = null;
   }
 
   log(...a) {
@@ -187,31 +184,22 @@ export class AgentInstance {
     console.log(`[agent] user=${this.label} slot=${this.slot} event=${event}${extra ? ` ${extra}` : ''}`);
   }
 
-  // WA client version candidates, best first: the known-good fallback,
-  // then the latest version Baileys fetches (future-proofing). WhatsApp
-  // has started rejecting some fetched versions with a 405 close BEFORE
-  // the socket opens, so the fetched version must never be the only
-  // option — the close handler rotates between candidates on a 405.
-  versionCandidates() {
-    const list = [FALLBACK_VERSION];
-    const f = this.fetchedVersion;
-    if (Array.isArray(f) && f.join('.') !== FALLBACK_VERSION.join('.')) list.push(f);
-    return list;
-  }
-
-  // The WA client version this instance is currently connecting with
-  // (the candidate versionIndex points at — after a successful open
-  // that is the version that worked, since it stays pinned). Used by
-  // the admin overview's system card.
+  // The WA protocol version zapo-js ships (admin overview's system
+  // card). Available after the first connect() loaded the zapo modules;
+  // null before that. (The old Baileys version-rotation candidates are
+  // gone — zapo's recoverFromClientTooOld handles 405 rejections.)
   waVersion() {
-    const c = this.versionCandidates();
-    return c[Math.min(this.versionIndex, c.length - 1)].join('.');
+    return this.waVersionCache || null;
   }
 
-  // Reconnect scheduling with the rejection handled — a floating connect()
-  // promise rejection must not surface as an unhandled rejection.
+  // Reconnect scheduling, deduped: at most one pending reconnect, and a
+  // stopped instance never reconnects. zapo has NO auto-reconnect — the
+  // close handler owns reconnection by calling connect() again.
   scheduleReconnect(ms) {
-    setTimeout(() => {
+    if (this.stopped || this.reconnectTimer) return;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (this.stopped) return;
       this.connect().catch((e) => {
         this.log('Reconnect error:', e.message);
         this.status = 'error';
@@ -552,8 +540,13 @@ export class AgentInstance {
   async stop() {
     this.stopped = true;
     for (const jid of [...this.pending.keys()]) this.cancelPending(jid, 'agent is stopping', true);
-    try { this.sock?.ev?.removeAllListeners?.(); this.sock?.end?.(undefined); } catch { /* ignore */ }
-    this.sock = null;
+    if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; }
+    this.callEngine?.detach();
+    const client = this.client;
+    this.client = null;
+    this.wiredClient = null;
+    this.clientGen++; // in-flight handlers of the old client stand down
+    if (client) { try { await client.disconnect(); } catch { /* ignore */ } }
     this.status = 'stopped';
     this.pairingCode = null;
     this.log('Agent STOPPED');
@@ -564,13 +557,12 @@ export class AgentInstance {
     await this.stop();
     this.freshRetries = 0;
     this.reconnectAttempts = 0;
-    this.versionTried.clear(); // fresh version-rotation cycle, like the budgets
     this.startReason = 'restart';
     await this.start();
   }
 
   // Dashboard logout: the WhatsApp session ENDS with the web session
-  // (owner's rule). A proper sock.logout() removes the linked device on
+  // (owner's rule). A proper client.logout() removes the linked device on
   // the phone; the local auth is then wiped so the session cannot
   // silently resurrect — not on reconnect, not on a server restart (the
   // runner persists rec.loggedOut and keeps the instance in this state
@@ -580,11 +572,19 @@ export class AgentInstance {
   async logoutWhatsApp() {
     this.stopped = true; // close handler + pending reconnect timers stand down
     for (const jid of [...this.pending.keys()]) this.cancelPending(jid, 'owner logged out', true);
-    const sock = this.sock;
-    if (sock) {
-      try { if (typeof sock.logout === 'function') await sock.logout(); } catch { /* unreachable WhatsApp — local wipe below still ends it */ }
-      try { sock.ev?.removeAllListeners?.(); sock.end?.(undefined); } catch { /* ignore */ }
-      this.sock = null;
+    if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; }
+    this.callEngine?.detach();
+    const client = this.client;
+    this.client = null;
+    this.wiredClient = null;
+    this.clientGen++;
+    if (client) {
+      // Server-side unlink of the ONE shared session (chat + calls), then
+      // disconnect. A zapo client is single-shot after logout — it is
+      // dropped here and the store wiped below, so the session cannot
+      // silently resurrect.
+      try { await client.logout(); } catch { /* unreachable WhatsApp — local wipe below still ends it */ }
+      try { await client.disconnect(); } catch { /* ignore */ }
     }
     try { fs.rmSync(this.authDir, { recursive: true, force: true }); } catch { /* ignore */ }
     this.status = 'logged_out';
@@ -604,7 +604,6 @@ export class AgentInstance {
     this.freshRetries = 0;
     this.reconnectAttempts = 0;
     this.codeRequested = false;
-    this.versionTried.clear(); // fresh version-rotation cycle, like the budgets
     this.log('Auth cleared — restarting for fresh pairing');
     this.clog('logout', 'reason=relink_wipe');
     this.startReason = 'relink';
@@ -686,7 +685,7 @@ export class AgentInstance {
       }
       this.saveV2();
       const firstContact = !this.greeted.has(jid);
-      await this.sock.sendPresenceUpdate('composing', jid).catch(() => {});
+      await this.sendComposing(jid);
       let reply = null;
       let source = 'ai';
       if (faq && faq.a) { reply = faq.a; source = 'faq'; }
@@ -724,7 +723,7 @@ export class AgentInstance {
         this.saveV2();
         return;
       }
-      await this.sock.sendMessage(jid, { text: finalReply });
+      await this.sendText(jid, finalReply);
       if (typeof this.creditCharge === 'function') { try { this.creditCharge(); } catch { /* charging must never break a sent reply */ } }
       this.counters.repliesSent++;
       this.greeted.add(jid);
@@ -736,130 +735,180 @@ export class AgentInstance {
     }
   }
 
+  // Attach the runner's call engine to the current client (idempotent —
+  // the engine itself dedupes per client object). Called by the runner
+  // when the engine is created, and by connect() for every fresh client.
+  attachCallEngine(engine) {
+    this.callEngine = engine || null;
+    if (engine && this.client) engine.attach(this.client);
+  }
+
+  async sendText(jid, text) {
+    if (!this.client) throw new Error('WhatsApp client is not running');
+    await this.client.message.send(jid, String(text));
+  }
+
+  async sendComposing(jid) {
+    try { await this.client?.presence.sendChatstate(jid, { state: 'composing' }); } catch { /* presence is best-effort */ }
+  }
+
+  // Ask zapo for a pairing code — once per client. The code arrives via
+  // the 'auth_pairing_code' event (and as this promise's value as a
+  // fallback). Only ever requested in response to an auth_qr /
+  // auth_pairing_required event: requesting at client-build time made
+  // the server reject with 401 and churn the code (Baileys-era lesson).
+  requestPairingCodeOnce(client, gen) {
+    if (this.codeRequested || !this.settings.pairingNumber) return;
+    this.codeRequested = true;
+    client.auth.requestPairingCode(this.settings.pairingNumber)
+      .then((code) => {
+        if (gen !== this.clientGen || this.stopped) return;
+        if (code && !this.pairingCode) {
+          this.pairingCode = code;
+          this.clog('pairing', 'via=code');
+          this.log(`PAIRING CODE: ${code} — shown on the dashboard; enter it in WhatsApp > Linked Devices > Link with phone number`);
+        }
+      })
+      .catch((e) => {
+        if (gen !== this.clientGen) return;
+        this.codeRequested = false;
+        this.log('Pairing code request failed:', e.message);
+      });
+  }
+
   async connect() {
     if (this.stopped) return;
-    fs.mkdirSync(this.authDir, { recursive: true });
-    const { state: authState, saveCreds } = await useMultiFileAuthState(this.authDir);
-    // Version candidates: fallback FIRST, fetched latest second (see
-    // versionCandidates()). The fetch is retried on later connects until
-    // it succeeds once, then cached for the instance's lifetime.
-    if (!this.fetchedVersion) {
-      try {
-        const v = await fetchLatestBaileysVersion();
-        if (Array.isArray(v?.version) && v.version.length === 3) this.fetchedVersion = v.version;
-      } catch { /* fallback only this time */ }
+    // Node>=24 guard BEFORE any zapo/store code loads (better-sqlite3
+    // segfaults on Node 20 — see zapoclient.js). Production is pinned to
+    // Node 24; on an old runtime the agent lands in 'error' with a clear
+    // trace instead of crashing the whole server process.
+    if (!nodeOk()) {
+      this.status = 'error';
+      this.log(`Node ${process.versions.node} is too old for the WhatsApp engine (needs >= ${MIN_NODE_MAJOR}) — agent cannot start`);
+      this.clog('failed', `reason=node_version node=${process.versions.node}`);
+      return;
     }
-    const candidates = this.versionCandidates();
-    if (this.versionIndex >= candidates.length) this.versionIndex = 0;
-    const version = candidates[this.versionIndex];
-    this.versionTried.add(version.join('.'));
-    let opened = false; // THIS socket only — 405 rotation counts pre-open closes only
-    const registered = !!authState.creds.registered;
-    this.log(`WA version: ${version.join('.')} | registered: ${registered}`);
+    const z = await loadZapo();
+    if (this.stopped) return;
+    this.zapo = z;
+    this.waVersionCache = z.WA_VERSION || null;
+
+    // Rebuild when there is no client, or the previous one is spent: a
+    // zapo client is single-shot after logout(), so logout-type events
+    // mark it stale. Ordinary reconnects REUSE the same client (zapo
+    // reinstalls its plugins on every connect()).
+    if (this.client && this.clientStale) {
+      const old = this.client;
+      this.client = null;
+      this.wiredClient = null;
+      this.clientGen++;
+      try { await old.disconnect(); } catch { /* ignore */ }
+    }
+    if (!this.client) {
+      fs.mkdirSync(this.authDir, { recursive: true });
+      this.client = buildWaClient(z, { dir: this.authDir, sessionId: 'nomi-agent' });
+      this.clientStale = false;
+      this.codeRequested = false;
+    }
+    const client = this.client;
+    const gen = this.clientGen;
+    const live = () => gen === this.clientGen && !this.stopped;
+
+    let registered = false;
+    try { registered = !!client.auth.getState(false)?.registered; } catch { /* store not loaded yet */ }
+    this.log(`WA version: ${this.waVersionCache || '?'} | registered: ${registered}`);
     if (!registered) this.status = 'awaiting_pairing';
+    if (this.callEngine) this.callEngine.attach(client);
 
-    const sock = makeWASocket({
-      version,
-      auth: authState,
-      logger: this.logger,
-      browser: Browsers.ubuntu('Chrome'),
-      printQRInTerminal: false,
-      syncFullHistory: false,
-    });
-    this.sock = sock;
-    sock.ev.on('creds.update', saveCreds);
-
-    // One console 'pairing' line per socket, not per QR refresh (WhatsApp
-    // cycles QRs every ~20s — logging each would flood the host logs).
-    let pairingLogged = false;
-    sock.ev.on('connection.update', async (u) => {
-      const { connection, lastDisconnect, qr } = u;
-      if (qr && !authState.creds.registered) {
+    // Handlers are wired ONCE per client object — connect() runs again
+    // for every reconnect, and wiring twice would process every message
+    // twice.
+    if (this.wiredClient !== client) {
+      this.wiredClient = client;
+      // One console 'pairing' line per client, not per QR refresh
+      // (WhatsApp cycles QRs every ~20s — logging each would flood the
+      // host logs).
+      let pairingLogged = false;
+      client.on('auth_qr', async ({ qr }) => {
+        if (!live()) return;
+        let reg = false;
+        try { reg = !!client.auth.getState(false)?.registered; } catch { /* ignore */ }
+        if (reg) return;
         if (!pairingLogged) { pairingLogged = true; this.clog('pairing', 'via=qr'); }
-        // QR image hamesha taza rakho (har ~20s naya QR ata hai) — dashboard
-        // code ke sath QR bhi dikhata hai, user jo asan lage chun le.
+        // QR image hamesha taza rakho — dashboard code ke sath QR bhi
+        // dikhata hai, user jo asan lage chun le.
         try { this.qrDataUrl = await QRCode.toDataURL(qr, { margin: 1, width: 264 }); } catch { /* ignore */ }
-        // Pairing code SIRF QR event par mango — socket bante hi mangne se
-        // server 401 deta tha aur code badalta rehta tha (seekha hua sabak).
-        if (!this.codeRequested && this.settings.pairingNumber) {
-          this.codeRequested = true;
-          try {
-            const code = await sock.requestPairingCode(this.settings.pairingNumber);
-            this.pairingCode = code;
-            // Console gets the EVENT only — never the code value itself.
-            this.clog('pairing', 'via=code');
-            this.log(`PAIRING CODE: ${code} — shown on the dashboard; enter it in WhatsApp > Linked Devices > Link with phone number`);
-          } catch (e) {
-            this.codeRequested = false;
-            this.log('Pairing code request failed:', e.message);
-          }
-        }
-      }
-      if (connection === 'open') {
-        opened = true;
-        // The version that just worked stays pinned: versionIndex already
-        // points at it, and the tried-cycle resets — rotation resumes
-        // only if THIS version starts returning 405 before open.
-        this.versionTried.clear();
-        this.status = 'connected';
-        this.number = digits(sock.user?.id || '');
+        this.requestPairingCodeOnce(client, gen);
+      });
+      client.on('auth_pairing_code', ({ code }) => {
+        if (!live() || !code) return;
+        this.pairingCode = code;
+        // Console gets the EVENT only — never the code value itself.
+        this.clog('pairing', 'via=code');
+        this.log(`PAIRING CODE: ${code} — shown on the dashboard; enter it in WhatsApp > Linked Devices > Link with phone number`);
+      });
+      client.on('auth_pairing_required', ({ forceManual }) => {
+        if (!live() || !forceManual) return;
+        // QR budget exhausted / the code could not re-register after a
+        // reconnect: ask for a fresh code on this same client.
+        this.codeRequested = false;
         this.pairingCode = null;
-        this.qrDataUrl = null;
-        this.freshRetries = 0;
-        this.reconnectAttempts = 0;
-        this.v2.lastConnectedAt = Date.now();
-        this.pushActivity('WhatsApp connected');
-        this.log(`CONNECTED as ${this.number} | AI mode: ${aiMode(this.cfg)} | allowlist: ${this.settings.allowlist.join(',') || 'open'}`);
-        this.clog('connected', `number=${this.number} wa=${version.join('.')}`);
-        try { if (typeof this.onConnected === 'function') this.onConnected(this.number); } catch { /* migration hook must never break a connect */ }
-      }
-      if (connection === 'close') {
+        this.requestPairingCodeOnce(client, gen);
+      });
+      client.on('auth_paired', () => {
+        if (!live()) return;
+        this.clog('paired');
+        this.log('Paired — finishing the connection…');
+      });
+
+      client.on('connection', (ev) => {
+        if (gen !== this.clientGen) return;
+        if (ev.status === 'open') {
+          if (this.stopped) return;
+          this.status = 'connected';
+          let meJid = '';
+          try { meJid = client.auth.getCurrentCredentials()?.meJid || ''; } catch { /* ignore */ }
+          if (meJid) this.number = digits(meJid);
+          this.pairingCode = null;
+          this.qrDataUrl = null;
+          this.freshRetries = 0;
+          this.reconnectAttempts = 0;
+          this.v2.lastConnectedAt = Date.now();
+          this.pushActivity('WhatsApp connected');
+          this.log(`CONNECTED as ${this.number} | AI mode: ${aiMode(this.cfg)} | allowlist: ${this.settings.allowlist.join(',') || 'open'}`);
+          this.clog('connected', `number=${this.number} wa=${this.waVersionCache || '?'}`);
+          try { if (typeof this.onConnected === 'function') this.onConnected(this.number); } catch { /* migration hook must never break a connect */ }
+          return;
+        }
+        // ---- close ----
         if (this.stopped) return;
-        const code = lastDisconnect?.error?.output?.statusCode;
-        this.log(`Connection closed (code ${code ?? '?'})`);
-        // Live registered state dekho — closure wala 'registered' pairing ke
-        // baad purana ho sakta hai; paired auth ko galti se wipe karna tabahi hai.
-        const liveRegistered = !!authState.creds.registered;
-        const waField = code === 405 ? ` wa=${version.join('.')}` : '';
-        // --- WA version rotation: 405 before open ---
-        // WhatsApp rejects some WA client versions with a 405 close
-        // before the socket ever opens (the fetched "latest" version can
-        // be the rejected one while the fallback still works). Rotate to
-        // the next candidate so the following attempt tries the other
-        // version. While an untried candidate remains in this cycle the
-        // close is FREE — it must not eat the pairing/reconnect budget,
-        // because that version never got a fair chance. Once every
-        // candidate has been tried since the last successful open, the
-        // normal budget rules below apply unchanged.
-        if (code === 405 && !opened) {
-          const cands = this.versionCandidates();
-          const cycleExhausted = this.versionTried.size >= cands.length;
-          if (cands.length > 1) this.versionIndex = (this.versionIndex + 1) % cands.length;
-          if (!cycleExhausted) {
-            this.codeRequested = false;
-            this.pairingCode = null;
-            this.status = liveRegistered ? 'starting' : 'awaiting_pairing';
-            this.clog('closed', `code=405${waField} action=${liveRegistered ? 'reconnecting' : 'pairing'}`);
-            this.scheduleReconnect(liveRegistered ? 2000 : 1500);
-            return;
-          }
+        const code = typeof ev.code === 'number' ? ev.code : null;
+        this.log(`Connection closed (code ${code ?? '?'}${ev.reason ? `, ${ev.reason}` : ''})`);
+        // Live registered state dekho — pairing ke baad purana closure
+        // value galat ho sakta hai; paired store ko galti se wipe karna
+        // tabahi hai.
+        let liveRegistered = false;
+        try { liveRegistered = !!client.auth.getState(false)?.registered; } catch { /* keep false */ }
+        if (ev.isLogout) {
+          // WhatsApp side se logout — fresh pairing ki zaroorat hai. The
+          // client is single-shot after a logout: mark stale + wipe.
+          this.clientStale = true;
+          try { fs.rmSync(this.authDir, { recursive: true, force: true }); } catch { /* ignore */ }
+          this.codeRequested = false;
+          this.pairingCode = null;
+          this.qrDataUrl = null;
+          this.status = 'awaiting_pairing';
+          this.clog('closed', `code=${code ?? '?'} action=pairing`);
+          this.clog('logout', `reason=whatsapp_logout code=${code ?? '?'}`);
+          this.scheduleReconnect(2000);
+          return;
         }
         if (!liveRegistered) {
-          // --- Pairing ka intezar: QR expire (408) nakami NAHI hoti ---
-          // WhatsApp har ~2 min baad QR ka cycle band karke naya mangta hai;
-          // pehle ye close 'failure' gin kar agent 40s me ERROR ho jata tha.
-          if (code === 408 || code === 428 || code === 515 || code === DisconnectReason.connectionLost || code === DisconnectReason.timedOut || code === DisconnectReason.connectionClosed || code === DisconnectReason.restartRequired) {
-            this.codeRequested = false; // naye socket par fresh code ayega
-            this.pairingCode = null;
-            this.status = 'awaiting_pairing';
-            this.clog('closed', `code=${code ?? '?'} action=pairing`);
-            this.scheduleReconnect(1500);
-            return;
-          }
-          // --- Asal kharab session (401/403/500): auth saaf karke chand fresh koshishen ---
-          if (code === 401 || code === 403 || code === 500 || code === DisconnectReason.loggedOut || code === DisconnectReason.forbidden || code === DisconnectReason.badSession) {
+          // --- Asal kharab session (401/403/500): store saaf karke chand fresh koshishen ---
+          if (code === 401 || code === 403 || code === 500) {
             if (this.freshRetries < 2) {
               this.freshRetries++;
+              this.clientStale = true;
               this.codeRequested = false;
               this.pairingCode = null;
               try { fs.rmSync(this.authDir, { recursive: true, force: true }); } catch { /* ignore */ }
@@ -876,172 +925,149 @@ export class AgentInstance {
             }
             return;
           }
-          // --- Unknown code: waqti samajh kar kuch dafa reconnect, phir error ---
-          this.reconnectAttempts++;
-          if (this.reconnectAttempts <= 5) {
-            this.status = 'awaiting_pairing';
-            this.clog('closed', `code=${code ?? '?'}${waField} action=pairing`);
-            this.scheduleReconnect(Math.min(2000 * this.reconnectAttempts, 10000));
-          } else {
-            this.status = 'error';
-            this.log(`Pairing stuck (last close code ${code ?? '?'}) — use Restart on the dashboard.`);
-            this.clog('closed', `code=${code ?? '?'}${waField} action=failed`);
-            this.clog('failed', `reason=pairing_stuck code=${code ?? '?'}`);
-          }
-          return;
-        }
-        // --- Paired hai: aam reconnect (515 restartRequired bhi yahi ata hai) ---
-        if (code === DisconnectReason.loggedOut || code === 401) {
-          // WhatsApp se logout ho gaya — fresh pairing ki zaroorat hai
-          try { fs.rmSync(this.authDir, { recursive: true, force: true }); } catch { /* ignore */ }
-          this.codeRequested = false;
+          // --- Pairing ka intezar: QR-cycle closes nakami NAHI hoti ---
+          // WhatsApp har ~2 min baad QR ka cycle band karke naya mangta
+          // hai; pehle ye closes 'failure' gin kar agent ERROR ho jata
+          // tha. 405 bhi yahin ata hai jab recoverFromClientTooOld ki
+          // androoni retry bhi nakam ho — agla connect updated version
+          // ke sath dobara koshish karega.
+          this.codeRequested = false; // naye connect par fresh code ayega
           this.pairingCode = null;
           this.status = 'awaiting_pairing';
-          this.clog('closed', `code=${code} action=pairing`);
-          this.clog('logout', `reason=whatsapp_logout code=${code}`);
-          this.scheduleReconnect(2000);
+          this.clog('closed', `code=${code ?? '?'} action=pairing`);
+          this.scheduleReconnect(1500);
           return;
         }
+        // --- Paired hai: aam reconnect, capped backoff, indefinite ---
         this.status = 'starting';
         this.reconnectAttempts++;
         const wait = Math.min(2000 * this.reconnectAttempts, 12000);
-        this.clog('closed', `code=${code ?? '?'}${waField} action=reconnecting`);
+        this.clog('closed', `code=${code ?? '?'} action=reconnecting`);
         this.scheduleReconnect(wait);
-      }
-    });
+      });
 
-    sock.ev.on('call', async (calls) => {
-      for (const c of calls) {
-        if (c.status !== 'offer') continue;
-        this.log(`CALL EVENT from=${digits(c.from)} id=${c.id} — calls are only logged/rejected, the AI does not answer calls`);
-        if (typeof this.callEngineActive === 'function' && this.callEngineActive()) {
-          this.log(`CALL LEFT FOR CALL ENGINE id=${c.id} — AI call answering is on, not rejecting here`);
-          continue;
-        }
-        if (this.settings.rejectCalls) {
-          try {
-            await sock.rejectCall(c.id, c.from);
-            this.counters.callsRejected++;
-            this.bumpDaily('calls');
-            this.pushActivity(`Call rejected from ${digits(c.from)}`);
-            this.log(`CALL REJECTED id=${c.id}`);
-          } catch (e) {
-            this.log('rejectCall failed:', e.message);
-          }
-        }
-      }
-    });
-
-    const learnFromContacts = (contacts) => {
-      for (const c of contacts || []) {
-        if (c.lid && c.jid) this.learnLid(digits(c.lid), digits(c.jid));
-        else if (c.id?.endsWith('@lid') && c.jid) this.learnLid(digits(c.id), digits(c.jid));
-      }
-    };
-    sock.ev.on('contacts.upsert', learnFromContacts);
-    sock.ev.on('contacts.update', learnFromContacts);
-    sock.ev.on('chats.phoneNumberShare', ({ lid, jid }) => this.learnLid(digits(lid), digits(jid)));
-
-    sock.ev.on('messages.upsert', async ({ messages, type }) => {
-      for (const m of messages) {
-        if (!m.key?.fromMe) continue;
-        // Owner ne khud jawab diya (phone ya kisi linked device se) — us chat
-        // ka pending AI jawab cancel. Ek hi chat do addressing modes me aa
-        // sakti hai: queue PN jid par bani ho aur owner ka jawab @lid jid par
-        // aye (ya ulta) — is liye remoteJid ke sath remoteJidAlt bhi check
-        // karo, warna LID chats me cancel miss ho jata tha aur AI phir bhi
-        // jawab de deta tha.
-        const candidates = [...new Set([m.key.remoteJid, m.key.remoteJidAlt].filter(Boolean))];
-        for (const rj of candidates) {
-          const q = this.pending.get(rj);
-          if (!q) continue;
-          const ts = Number(m.messageTimestamp || 0) * 1000;
-          // 'notify' = live event (owner abhi likh raha hai) — timestamp
-          // missing/odd ho tab bhi cancel. 'append' (history sync) par
-          // purani owner messages fresh queue ko cancel na karein, is liye
-          // wahan timestamp ka window check rehta hai.
-          if (type === 'notify' || ts >= q.createdAt - 5000) {
-            this.cancelPending(rj, 'owner replied himself');
-          }
-        }
-      }
-      if (type !== 'notify') return;
-      for (const msg of messages) {
-        try {
-          const jid = msg.key.remoteJid || '';
-          if (msg.key.fromMe) continue;
-          if (jid === 'status@broadcast') continue;
-          if (jid.endsWith('@g.us') && !this.settings.replyGroups) continue;
-          if (jid.endsWith('@lid') && msg.key.senderPn) this.learnLid(digits(jid), digits(msg.key.senderPn));
-          if (jid.endsWith('@g.us') && msg.key.participant?.endsWith('@lid') && msg.key.participantPn) {
-            this.learnLid(digits(msg.key.participant), digits(msg.key.participantPn));
-          }
-          const fromDigits = senderDigits(msg, this.lidMap);
-          const list = this.settings.allowlist;
-          const isOwner = this.settings.ownerNumber && fromDigits === this.settings.ownerNumber;
-          if (this.settings.blockedNumbers.includes(fromDigits)) {
-            this.log(`IGNORED (BLOCKED) from=${fromDigits}`);
-            continue;
-          }
-          const eligible = isOwner || this.settings.numbersMode === 'all' || list.includes(fromDigits);
-          if (!eligible) {
-            this.log(`IGNORED (not in ALLOWLIST) from=${fromDigits}${msg.pushName ? ` name=${msg.pushName}` : ''}`);
-            continue;
-          }
-          this.counters.messagesReceived++;
-          const kind = getContentType(msg.message || {});
-          const text = extractText(msg);
-
-          if (text && isOwner) {
-            if (text === '!pause') { this.setPaused(true); await sock.sendMessage(jid, { text: 'Agent PAUSED. Send !resume to start again.' }); continue; }
-            if (text === '!resume') { this.setPaused(false); await sock.sendMessage(jid, { text: 'Agent RESUMED.' }); continue; }
-            if (text === '!status') {
-              await sock.sendMessage(jid, { text: `Status: ${this.paused ? 'PAUSED' : 'ACTIVE'} | AI: ${aiMode(this.cfg)} | Allowlist: ${list.length || 'open'} | Delay: ${this.settings.autoReplyDelaySeconds}s` });
-              continue;
-            }
-          }
-          if (!isOwner) {
-            const label = text || (kind === 'audioMessage' ? '[Voice note]' : kind === 'imageMessage' ? '[Photo]' : `[${kind || 'message'}]`);
-            const kindTag = kind === 'audioMessage' ? 'voice' : kind === 'imageMessage' ? 'photo' : 'text';
-            this.recordIncoming(jid, fromDigits, msg.pushName || '', label, kindTag);
-          }
-          if (this.paused) { this.log('  (paused — not queued)'); continue; }
-          if (!isOwner && !this.withinWorkingHours()) {
-            this.log('  (outside working hours — stayed silent)');
-            this.pushActivity(`Message from ${msg.pushName || fromDigits} — outside working hours, agent stayed silent`);
-            continue;
-          }
-
-          if (kind === 'audioMessage') {
-            const buf = await downloadMediaMessage(msg, 'buffer', {});
-            const dlDir = path.join(this.dir, 'downloads');
-            fs.mkdirSync(dlDir, { recursive: true });
-            const file = path.join(dlDir, `voice-${Date.now()}.ogg`);
-            fs.writeFileSync(file, buf);
-            this.log(`VOICE NOTE from=${fromDigits} saved bytes=${buf.length} — queued`);
-            this.enqueue(jid, { type: 'voice', file });
-            continue;
-          }
-          if (kind === 'imageMessage') {
-            const buf = await downloadMediaMessage(msg, 'buffer', {});
-            const dlDir = path.join(this.dir, 'downloads');
-            fs.mkdirSync(dlDir, { recursive: true });
-            const file = path.join(dlDir, `img-${Date.now()}.jpg`);
-            fs.writeFileSync(file, buf);
-            const mime = msg.message.imageMessage?.mimetype || 'image/jpeg';
-            this.log(`IMAGE from=${fromDigits} saved bytes=${buf.length} — queued`);
-            this.enqueue(jid, { type: 'image', file, mime, caption: text });
-            continue;
-          }
-          if (!text) { this.log(`UNSUPPORTED kind=${kind} from=${fromDigits}`); continue; }
-          this.log(`MSG from=${fromDigits}: ${text.slice(0, 120)}`);
-          this.enqueue(jid, { type: 'text', text });
-        } catch (e) {
-          this.log('Message handling error:', e.message);
-        }
-      }
-    });
+      client.on('message', (ev) => { void this.handleMessage(ev); });
+    }
 
     this.log(`Starting… AI mode: ${aiMode(this.cfg)} | pairing number: ${this.settings.pairingNumber || '—'}`);
+    // connect() is fire-and-forget: zapo reports the outcome through the
+    // 'connection' event. A rejected promise means the attempt died
+    // before any close event — schedule a reconnect unless the close
+    // handler already scheduled one (scheduleReconnect dedupes).
+    client.connect().catch((e) => {
+      if (!live()) return;
+      this.log('Connect error:', e.message);
+      this.scheduleReconnect(3000);
+    });
+  }
+
+  // One incoming WhatsApp message (zapo 'message' event). The pipeline is
+  // the old messages.upsert one, with two transport differences:
+  //   - fromMe events arrive on this same event (owner-reply cancel);
+  //   - offline catch-up arrives flagged ev.offline (the old 'append'
+  //     type) and never starts a new auto-reply.
+  async handleMessage(ev) {
+    if (this.stopped) return;
+    const key = ev?.key || {};
+    const jid = key.remoteJid || '';
+    if (key.fromMe) {
+      // Owner ne khud jawab diya (phone ya kisi linked device se) — us
+      // chat ka pending AI jawab cancel. Ek hi chat do addressing modes
+      // me aa sakti hai: queue PN jid par bani ho aur owner ka jawab @lid
+      // jid par aye (ya ulta) — is liye remoteJid ke sath remoteJidAlt
+      // bhi check karo, warna LID chats me cancel miss ho jata tha.
+      const candidates = [...new Set([key.remoteJid, key.remoteJidAlt].filter(Boolean))];
+      for (const rj of candidates) {
+        const q = this.pending.get(rj);
+        if (!q) continue;
+        const ts = (Number(ev.timestampSeconds) || 0) * 1000;
+        // Live event (offline=false): owner abhi likh raha hai — hamesha
+        // cancel. Offline catch-up par purani owner messages fresh queue
+        // ko cancel na karein, is liye wahan timestamp window check hai.
+        if (!ev.offline || ts >= q.createdAt - 5000) {
+          this.cancelPending(rj, 'owner replied himself');
+        }
+      }
+      return;
+    }
+    if (ev.offline) return; // catch-up batch — naye auto-replies nahi
+    try {
+      if (!jid || jid === 'status@broadcast') return;
+      if (jid.endsWith('@g.us') && !this.settings.replyGroups) return;
+      // LID <-> PN learning from the key's built-in alternate JIDs (the
+      // old contacts.upsert / phoneNumberShare learning has no zapo
+      // equivalent event — the message keys carry the mapping already).
+      if (jid.endsWith('@lid') && key.remoteJidAlt) this.learnLid(digits(jid), digits(key.remoteJidAlt));
+      if (jid.endsWith('@g.us') && key.participant?.endsWith('@lid') && key.participantAlt) {
+        this.learnLid(digits(key.participant), digits(key.participantAlt));
+      }
+      const fromDigits = senderDigitsFromKey(key, this.lidMap);
+      const list = this.settings.allowlist;
+      const isOwner = this.settings.ownerNumber && fromDigits === this.settings.ownerNumber;
+      if (this.settings.blockedNumbers.includes(fromDigits)) {
+        this.log(`IGNORED (BLOCKED) from=${fromDigits}`);
+        return;
+      }
+      const eligible = isOwner || this.settings.numbersMode === 'all' || list.includes(fromDigits);
+      if (!eligible) {
+        this.log(`IGNORED (not in ALLOWLIST) from=${fromDigits}${ev.pushName ? ` name=${ev.pushName}` : ''}`);
+        return;
+      }
+      this.counters.messagesReceived++;
+      const z = this.zapo;
+      const rawMsg = ev.message || {};
+      const msgContent = (z && typeof z.unwrapMessage === 'function' ? z.unwrapMessage(rawMsg) : null) || rawMsg;
+      const kind = z && typeof z.getContentType === 'function' ? z.getContentType(msgContent) : undefined;
+      const text = extractText({ message: msgContent });
+
+      if (text && isOwner) {
+        if (text === '!pause') { this.setPaused(true); await this.sendText(jid, 'Agent PAUSED. Send !resume to start again.'); return; }
+        if (text === '!resume') { this.setPaused(false); await this.sendText(jid, 'Agent RESUMED.'); return; }
+        if (text === '!status') {
+          await this.sendText(jid, `Status: ${this.paused ? 'PAUSED' : 'ACTIVE'} | AI: ${aiMode(this.cfg)} | Allowlist: ${list.length || 'open'} | Delay: ${this.settings.autoReplyDelaySeconds}s`);
+          return;
+        }
+      }
+      if (!isOwner) {
+        const label = text || (kind === 'audioMessage' ? '[Voice note]' : kind === 'imageMessage' ? '[Photo]' : `[${kind || 'message'}]`);
+        const kindTag = kind === 'audioMessage' ? 'voice' : kind === 'imageMessage' ? 'photo' : 'text';
+        this.recordIncoming(jid, fromDigits, ev.pushName || '', label, kindTag);
+      }
+      if (this.paused) { this.log('  (paused — not queued)'); return; }
+      if (!isOwner && !this.withinWorkingHours()) {
+        this.log('  (outside working hours — stayed silent)');
+        this.pushActivity(`Message from ${ev.pushName || fromDigits} — outside working hours, agent stayed silent`);
+        return;
+      }
+
+      if (kind === 'audioMessage') {
+        const bytes = await this.client.message.downloadBytes(ev);
+        const buf = Buffer.from(bytes);
+        const dlDir = path.join(this.dir, 'downloads');
+        fs.mkdirSync(dlDir, { recursive: true });
+        const file = path.join(dlDir, `voice-${Date.now()}.ogg`);
+        fs.writeFileSync(file, buf);
+        this.log(`VOICE NOTE from=${fromDigits} saved bytes=${buf.length} — queued`);
+        this.enqueue(jid, { type: 'voice', file });
+        return;
+      }
+      if (kind === 'imageMessage') {
+        const bytes = await this.client.message.downloadBytes(ev);
+        const buf = Buffer.from(bytes);
+        const dlDir = path.join(this.dir, 'downloads');
+        fs.mkdirSync(dlDir, { recursive: true });
+        const file = path.join(dlDir, `img-${Date.now()}.jpg`);
+        fs.writeFileSync(file, buf);
+        const mime = msgContent.imageMessage?.mimetype || 'image/jpeg';
+        this.log(`IMAGE from=${fromDigits} saved bytes=${buf.length} — queued`);
+        this.enqueue(jid, { type: 'image', file, mime, caption: text });
+        return;
+      }
+      if (!text) { this.log(`UNSUPPORTED kind=${kind} from=${fromDigits}`); return; }
+      this.log(`MSG from=${fromDigits}: ${text.slice(0, 120)}`);
+      this.enqueue(jid, { type: 'text', text });
+    } catch (e) {
+      this.log('Message handling error:', e.message);
+    }
   }
 }

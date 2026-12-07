@@ -1201,29 +1201,8 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
       </div>
 
       <div class="card dash">
-        <div class="card-head">
-          <h3>WhatsApp Calls (Experimental)</h3>
-          <label class="switch"><input type="checkbox" id="callsEnabled" aria-label="Let the AI assistant answer WhatsApp calls"><span class="track"></span></label>
-        </div>
-        <p class="muted">When someone calls your WhatsApp number and you don't pick up in time, your AI assistant can answer the call and talk on your behalf — with the same instructions, persona and number rules as your chat agent. It only answers callers your Numbers setting allows (All, or your Specific list); blocked numbers are never answered. Calls it does not answer keep ringing on your phone — they are never declined by the assistant.</p>
-        <div id="callsBody" class="hidden">
-          <p id="callsStatusLine" style="margin-top:10px"></p>
-          <div id="callsPairBox" class="hidden" style="margin-top:10px">
-            <label>Pairing code — enter it in WhatsApp &gt; Settings &gt; Linked Devices &gt; Link a Device &gt; "Link with phone number instead"</label>
-            <div class="pairing-code" id="callsPairCode">--------</div>
-          </div>
-          <div style="height:10px"></div>
-          <button class="btn small secondary" id="callsPairBtn" type="button">Pair calls</button>
-          <label for="callsDelay">Answer after (seconds) — your phone rings first</label>
-          <input type="number" id="callsDelay" min="0" max="120" step="1">
-          <label for="callsMax">Max call length (seconds)</label>
-          <input type="number" id="callsMax" min="30" max="600" step="1">
-          <div style="height:10px"></div>
-          <button class="btn block" id="callsSaveBtn" type="button">Save call settings</button>
-          <label style="margin-top:18px">Recent calls</label>
-          <div id="callsList"><p class="hint">No calls yet.</p></div>
-        </div>
-        <p class="hint" style="margin-top:10px">Experimental: calls use a separate WhatsApp linked device, so pair calls once with the button above. Calls are free while this feature is in trial — no credits are charged for calls.</p>
+        <h3>Recent calls</h3>
+        <div id="callsList"><p class="hint">No calls yet.</p></div>
       </div>
 
       <div class="card dash">
@@ -1256,6 +1235,14 @@ try { if (localStorage.getItem('nomi_theme') === 'dark') document.documentElemen
             <span>Reject calls</span>
             <label class="switch"><input type="checkbox" id="setRejectCalls"><span class="track"></span></label>
           </div>
+          <div class="switch-row">
+            <span>Answer calls</span>
+            <label class="switch"><input type="checkbox" id="setCallsEnabled"><span class="track"></span></label>
+          </div>
+          <label for="setCallDelay">Answer after (seconds)</label>
+          <input type="number" id="setCallDelay" min="0" max="120" step="1">
+          <label for="setCallMax">Max call length (seconds)</label>
+          <input type="number" id="setCallMax" min="30" max="600" step="1">
           <div class="switch-row">
             <span>Reply in groups</span>
             <label class="switch"><input type="checkbox" id="setReplyGroups"><span class="track"></span></label>
@@ -2078,6 +2065,9 @@ function renderAgent(a) {
   if (!settingsDirty) {
     $('setDelay').value = s.autoReplyDelaySeconds ?? 120;
     $('setRejectCalls').checked = !!s.rejectCalls;
+    $('setCallsEnabled').checked = !!s.callsEnabled;
+    $('setCallDelay').value = s.callAnswerDelaySeconds ?? 10;
+    $('setCallMax').value = s.callMaxSeconds ?? 120;
     $('setReplyGroups').checked = !!s.replyGroups;
     $('keyHint').textContent = s.hasGeminiKey
       ? 'A Gemini key is saved — type a new one only if you want to change it; leave empty to keep it'
@@ -2385,7 +2375,7 @@ $('setupForm').addEventListener('submit', async (e) => {
 });
 
 /* settings form */
-['setKey', 'setDelay', 'setRejectCalls', 'setReplyGroups'].forEach((id) => {
+['setKey', 'setDelay', 'setRejectCalls', 'setReplyGroups', 'setCallsEnabled', 'setCallDelay', 'setCallMax'].forEach((id) => {
   $(id).addEventListener('input', () => { settingsDirty = true; });
   $(id).addEventListener('change', () => { settingsDirty = true; });
 });
@@ -2394,10 +2384,16 @@ $('settingsForm').addEventListener('submit', async (e) => {
   const btn = $('saveSettingsBtn');
   btn.disabled = true;
   try {
+    const callDelayVal = parseInt($('setCallDelay').value, 10);
+    const callMaxVal = parseInt($('setCallMax').value, 10);
+    const curSettings = (agent && agent.settings) || {};
     const body = {
       autoReplyDelaySeconds: parseInt($('setDelay').value, 10),
       rejectCalls: $('setRejectCalls').checked,
       replyGroups: $('setReplyGroups').checked,
+      callsEnabled: $('setCallsEnabled').checked,
+      callAnswerDelaySeconds: Number.isNaN(callDelayVal) ? curSettings.callAnswerDelaySeconds : callDelayVal,
+      callMaxSeconds: Number.isNaN(callMaxVal) ? curSettings.callMaxSeconds : callMaxVal,
     };
     const key = $('setKey').value.trim();
     if (key) body.geminiApiKey = key; // only send if filled in
@@ -2781,37 +2777,9 @@ $('authBack').addEventListener('click', (e) => { e.preventDefault(); show('landi
 
 
 /* ---------------- v3: FAQs, greeting, low-confidence ---------------- */
-/* ---- WhatsApp Calls (Experimental) ---- */
-let callsDirty = false;
+/* ---- WhatsApp Calls ---- */
 function renderCalls(a) {
   const c = (a && a.calls) || {};
-  const on = !!c.enabled;
-  if (document.activeElement !== $('callsEnabled')) $('callsEnabled').checked = on;
-  $('callsBody').classList.toggle('hidden', !on);
-  if (!on) return;
-  const statusText = {
-    connected: 'Connected — your assistant will answer allowed callers after the delay below.',
-    waiting_pairing: 'Waiting for pairing — enter the code below in WhatsApp to link the call device.',
-    unpaired: 'Not paired yet — tap "Pair calls" to get a pairing code.',
-    connecting: 'Connecting…',
-    unsupported: 'Not available on this server runtime yet — your messaging agent is unaffected.',
-    load_error: 'The call feature failed to load on the server — your messaging agent is unaffected.',
-    error: 'Call feature error — your messaging agent is unaffected.',
-    disabled: 'Off.',
-    stopped: 'Stopped.',
-  }[c.status] || ('Status: ' + (c.status || 'unknown'));
-  $('callsStatusLine').innerHTML = '<b>Call answering:</b> ' + esc(statusText) +
-    (c.number ? '<br><span class="muted">Call device number: +' + esc(c.number) + '</span>' : '') +
-    (c.lastError ? '<br><span class="muted">' + esc(c.lastError) + '</span>' : '');
-  const showCode = c.status === 'waiting_pairing' && !!c.pairingCode;
-  $('callsPairBox').classList.toggle('hidden', !showCode);
-  if (showCode) $('callsPairCode').textContent = c.pairingCode;
-  $('callsPairBtn').textContent = c.status === 'connected' ? 'Paired ✓' : (showCode ? 'Get a new code' : 'Pair calls');
-  $('callsPairBtn').disabled = c.status === 'connected';
-  if (!callsDirty) {
-    $('callsDelay').value = c.answerDelaySeconds ?? 10;
-    $('callsMax').value = c.maxCallSeconds ?? 120;
-  }
   const list = Array.isArray(c.recentCalls) ? c.recentCalls : [];
   $('callsList').innerHTML = list.length ? list.map((e) =>
     '<div class="rule"><span class="rtag">' + (e.answered ? 'ANSWERED' : 'MISSED') + '</span><div style="flex:1">' +
@@ -2821,33 +2789,6 @@ function renderCalls(a) {
     '<br><span class="muted">' + esc(fmtClock(e.at)) + '</span></div></div>'
   ).join('') : '<p class="hint">No calls yet.</p>';
 }
-['callsDelay', 'callsMax'].forEach((id) => { $(id).addEventListener('input', () => { callsDirty = true; }); });
-$('callsEnabled').addEventListener('change', async () => {
-  const on = $('callsEnabled').checked;
-  try {
-    const d = await api('/api/me/agent/calls/' + (on ? 'enable' : 'disable'), { method: 'POST' });
-    if (d.agent) renderAgent(d.agent);
-    toast(on ? 'Call answering on — pair calls to finish setup' : 'Call answering off');
-  } catch (err) { toast(err.message, true); if (agent) renderAgent(agent); }
-});
-$('callsPairBtn').addEventListener('click', async () => {
-  try {
-    await api('/api/me/agent/calls/pair', { method: 'POST' });
-    toast('Pairing code requested — it will appear here in a few seconds');
-    refreshAgent().catch(() => {});
-  } catch (err) { toast(err.message, true); }
-});
-$('callsSaveBtn').addEventListener('click', async () => {
-  const delay = parseInt($('callsDelay').value, 10);
-  const max = parseInt($('callsMax').value, 10);
-  const body = {};
-  if (!Number.isNaN(delay)) body.callAnswerDelaySeconds = delay;
-  if (!Number.isNaN(max)) body.callMaxSeconds = max;
-  try {
-    await putSettings(body, 'Call settings saved');
-    callsDirty = false;
-  } catch (err) { toast(err.message, true); }
-});
 
 function renderFaq(a) {
   const st = (a && a.settings) || {};
@@ -3620,7 +3561,7 @@ document.querySelectorAll('.faq-q').forEach(function (btn) {
   var MAP = {
     'Agent status': 'home', 'Today at a glance': 'home', 'Last 7 days': 'home', 'Report': 'home',
     'Messages for you': 'inbox', 'Contacts': 'inbox',
-    'Who can the agent reply to?': 'agent', 'Test your agent': 'agent', 'Working hours': 'agent', 'Reply language': 'agent', 'Instructions': 'agent', 'Keyword rules': 'agent', 'FAQs & greeting': 'agent', 'WhatsApp Calls (Experimental)': 'agent',
+    'Who can the agent reply to?': 'agent', 'Test your agent': 'agent', 'Working hours': 'agent', 'Reply language': 'agent', 'Instructions': 'agent', 'Keyword rules': 'agent', 'FAQs & greeting': 'agent', 'Recent calls': 'agent',
     'Live activity': 'activity', 'Live logs': 'activity',
     'Account': 'settings', 'Settings': 'settings', 'Danger zone': 'settings', 'Plan & usage': 'settings', 'Sessions': 'settings', 'Backup': 'settings', 'Admin': 'settings', 'Legal': 'settings'
   };
