@@ -17,7 +17,7 @@ import makeWASocket, {
 } from '@whiskeysockets/baileys';
 import QRCode from 'qrcode';
 import pino from 'pino';
-import { AgentInstance, parseNumberList, normalizeNumber, FALLBACK_VERSION } from './agent.js';
+import { AgentInstance, parseNumberList, normalizeNumber, FALLBACK_VERSION, requestAckedPairingCode, pairingFailReason, PairingCodeGate, PAIRING_CODE_ROTATE_MS } from './agent.js';
 import { CallEngine } from './callengine.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -654,11 +654,60 @@ const waPending = new Map(); // id -> pairing session
 const waLogger = pino({ level: 'silent' });
 const digitsOf = (jid = '') => String(jid).split('@')[0].split(':')[0].replace(/\D/g, '');
 const waStartByNumber = new Map();
+const waClog = (event, extra = '') => console.log(`[wa-login] event=${event}${extra ? ` ${extra}` : ''}`);
 const waStartByIp = new Map();
 
 function closePendingSocket(sess) {
+  sess.pairingSocketReady = false;
+  sess.pairingGate?.clearTimer();
   try { sess.sock?.ev?.removeAllListeners?.(); sess.sock?.end?.(undefined); } catch { /* ignore */ }
   sess.sock = null;
+}
+// Ack-gated pairing code for a wa-login session — same gate/backoff as
+// AgentInstance (agent.js): code shown only after WhatsApp acks
+// companion_hello; rejection clears the code and backs off
+// (30s->60s->120s->240s->300s, 15m cooldown after 6 failures).
+function schedulePendingCodeRetry(sess, delayMs) {
+  sess.pairingGate.clearTimer();
+  sess.pairingGate.timer = setTimeout(() => {
+    sess.pairingGate.timer = null;
+    if (sess.state !== 'waiting') return;
+    if (sess.sock && sess.pairingSocketReady && sess.authState) {
+      maybeRequestPendingCode(sess, sess.sock, sess.authState).catch(() => {});
+    }
+    // Mid cycle-restart: next QR event re-checks the gate.
+  }, Math.max(0, delayMs));
+  if (sess.pairingGate.timer.unref) sess.pairingGate.timer.unref();
+}
+async function maybeRequestPendingCode(sess, sock, authState) {
+  if (sess.state !== 'waiting' || sess.sock !== sock || authState.creds.registered) return;
+  const gate = sess.pairingGate;
+  if (gate.inFlight) return;
+  const blocked = gate.blockedForMs();
+  if (blocked > 0) { schedulePendingCodeRetry(sess, blocked); return; }
+  const codeStale = !sess.pairingCode || (Date.now() - (sess.pairingCodeAt || 0) >= PAIRING_CODE_ROTATE_MS);
+  if (!codeStale) return;
+  gate.inFlight = true;
+  sess.codeRequested = true;
+  try {
+    const code = await requestAckedPairingCode(sock, authState, sess.number);
+    if (sess.sock === sock && sess.state === 'waiting' && !authState.creds.registered) {
+      gate.succeed();
+      sess.pairingCode = code;
+      sess.pairingCodeAt = Date.now();
+      waClog('pairing', 'via=code');
+    }
+  } catch (e) {
+    sess.pairingCode = null;
+    sess.pairingCodeAt = 0;
+    const { delayMs, cooldown } = gate.fail();
+    waClog('pairing', `via=code_failed reason=${pairingFailReason(e)}`);
+    if (cooldown) waClog('pairing', 'via=code_cooldown');
+    if (sess.state === 'waiting') schedulePendingCodeRetry(sess, delayMs);
+  } finally {
+    gate.inFlight = false;
+    sess.codeRequested = false;
+  }
 }
 function failPending(sess, msg) {
   if (sess.state !== 'waiting') return;
@@ -852,31 +901,17 @@ async function connectPending(sess) {
       syncFullHistory: false,
     });
     sess.sock = sock;
+    sess.pairingSocketReady = false;
     sock.ev.on('creds.update', saveCreds);
     sock.ev.on('connection.update', async (u) => {
       const { connection, lastDisconnect, qr } = u;
       if (qr && !authState.creds.registered) {
         try { sess.qr = await QRCode.toDataURL(qr, { margin: 1, width: 264 }); } catch { /* ignore */ }
-        // Code rotation (agent.js wali hi wajah): pairing code ~60-100s
-        // me expire hota hai, socket/QR cycle ~160s chalta hai. QR
-        // rotation par code 45s se purana ho to naya mango, warna Link
-        // page par mara hua code khara rehta hai.
-        const codeStale = !sess.pairingCode || (Date.now() - (sess.pairingCodeAt || 0) >= 45000);
-        if (!sess.codeRequested && codeStale) {
-          sess.codeRequested = true;
-          try {
-            const code = await sock.requestPairingCode(sess.number);
-            if (sess.sock === sock && sess.state === 'waiting' && !authState.creds.registered) {
-              sess.pairingCode = code;
-              sess.pairingCodeAt = Date.now();
-            }
-          } catch {
-            if (sess.pairingCode && Date.now() - (sess.pairingCodeAt || 0) >= 90000) {
-              sess.pairingCode = null;
-              sess.pairingCodeAt = 0;
-            }
-          } finally { sess.codeRequested = false; }
-        }
+        // Ack-gated code + backoff (agent.js wali hi discipline):
+        // WhatsApp companion_hello ack kare tab hi code dikhta hai;
+        // 429/rejection par code saaf + exponential backoff.
+        sess.pairingSocketReady = true;
+        await maybeRequestPendingCode(sess, sock, authState);
         if (sess.onFirstCode) { const f = sess.onFirstCode; sess.onFirstCode = null; f(); }
       }
       if (connection === 'open') {
@@ -901,11 +936,13 @@ async function connectPending(sess) {
         const liveRegistered = !!authState.creds.registered;
         // Cycle khatm = code + QR mar gaye; har unregistered close par
         // saaf karo taake status poll mara code kabhi na bheje.
+        sess.pairingSocketReady = false;
         if (!liveRegistered) {
           sess.pairingCode = null;
           sess.pairingCodeAt = 0;
           sess.qr = null;
-          sess.codeRequested = false;
+          // pairingGate reset NAHI hota — backoff cycle restart par
+          // bhi barqarar rehta hai.
         }
         if (!liveRegistered) {
           // WA version rotation (405 before open) — identical to
@@ -918,14 +955,12 @@ async function connectPending(sess) {
             const cycleExhausted = sess.versionTried.size >= candidates.length;
             if (candidates.length > 1) sess.versionIndex = (sess.versionIndex + 1) % candidates.length;
             if (!cycleExhausted) {
-              sess.codeRequested = false; // fresh code on the new socket
-              sess.pairingCode = null;
+                sess.pairingCode = null;
               setTimeout(() => connectPending(sess).catch(() => {}), 1500);
               return;
             }
           }
           if (code === 408 || code === 428 || code === 515 || code === DisconnectReason.connectionLost || code === DisconnectReason.timedOut || code === DisconnectReason.connectionClosed || code === DisconnectReason.restartRequired) {
-            sess.codeRequested = false; // fresh code on the new socket
             sess.pairingCode = null;
             setTimeout(() => connectPending(sess).catch(() => {}), 1500);
             return;
@@ -933,7 +968,6 @@ async function connectPending(sess) {
           if (code === 401 || code === 403 || code === 500 || code === DisconnectReason.loggedOut || code === DisconnectReason.forbidden || code === DisconnectReason.badSession) {
             if (sess.freshRetries < 2) {
               sess.freshRetries++;
-              sess.codeRequested = false;
               sess.pairingCode = null;
               try { fs.rmSync(sess.authDir, { recursive: true, force: true }); } catch { /* ignore */ }
               setTimeout(() => connectPending(sess).catch(() => {}), 2000);
@@ -979,6 +1013,7 @@ function createPending(number, ref) {
     state: 'waiting', pairingCode: null, pairingCodeAt: 0, qr: null,
     dir, authDir: path.join(dir, 'auth_info'),
     sock: null, authState: null, codeRequested: false,
+    pairingGate: new PairingCodeGate(), pairingSocketReady: false,
     freshRetries: 0, reconnectAttempts: 0, connecting: false,
     fetchedVersion: null, versionIndex: 0, versionTried: new Set(),
     pushName: '', userId: null, token: null, userPublic: null, error: null,

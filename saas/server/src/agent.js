@@ -4,6 +4,7 @@
 // allowlist + LID pehchan, owner commands, call reject + log.
 import fs from 'node:fs';
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
 import pino from 'pino';
 import QRCode from 'qrcode';
 import makeWASocket, {
@@ -13,6 +14,12 @@ import makeWASocket, {
   downloadMediaMessage,
   getContentType,
   Browsers,
+  bytesToCrockford,
+  derivePairingCodeKey,
+  aesEncryptCTR,
+  getPlatformId,
+  jidEncode,
+  S_WHATSAPP_NET,
 } from '@whiskeysockets/baileys';
 import { getReply, transcribeVoiceNote, describeImage, summarizeText, aiMode } from './ai.js';
 
@@ -62,6 +69,107 @@ function extractText(msg) {
     m.videoMessage?.caption ||
     ''
   ).trim();
+}
+
+// ---------------------------------------------------------------------------
+// Ack-gated pairing codes.
+//
+// Baileys 6.7.24's sock.requestPairingCode() generates the code locally and
+// sends the link_code_companion_reg/companion_hello IQ with sendNode()
+// (fire-and-forget): the IQ result is never awaited. When WhatsApp rejects
+// companion_hello (e.g. 429 rate-overlimit after heavy pairing activity),
+// Baileys still returns the code, the dashboard displays it, and the phone
+// rejects it with "Couldn't link device" — nothing ever reaches the server.
+//
+// The socket DOES expose query(), which waits for the IQ response by id and
+// throws (assertNodeErrorFree) on an <error> result. So we replicate
+// Baileys' companion_hello node exactly (same fields, same wrapped
+// ephemeral key derivation, using Baileys' own exported helpers) but send
+// it through sock.query(): the code is returned ONLY after WhatsApp acks
+// the IQ. A rejection throws here, before anything is displayed.
+export async function requestAckedPairingCode(sock, authState, phoneNumber) {
+  if (!sock || typeof sock.query !== 'function') throw new Error('socket query unavailable');
+  const creds = authState?.creds;
+  if (!creds?.noiseKey?.public || !creds?.pairingEphemeralKeyPair?.public) {
+    throw new Error('pairing credentials unavailable');
+  }
+  const pairingCode = bytesToCrockford(randomBytes(5));
+  creds.pairingCode = pairingCode;
+  creds.me = { id: jidEncode(phoneNumber, 's.whatsapp.net'), name: '~' };
+  sock.ev?.emit?.('creds.update', creds);
+  const salt = randomBytes(32);
+  const randomIv = randomBytes(16);
+  const key = await derivePairingCodeKey(pairingCode, salt);
+  const wrapped = Buffer.concat([
+    salt,
+    randomIv,
+    aesEncryptCTR(creds.pairingEphemeralKeyPair.public, key, randomIv),
+  ]);
+  // Both call sites connect with Browsers.ubuntu('Chrome').
+  const browser = Browsers.ubuntu('Chrome');
+  await sock.query({
+    tag: 'iq',
+    attrs: { to: S_WHATSAPP_NET, type: 'set', xmlns: 'md' },
+    content: [{
+      tag: 'link_code_companion_reg',
+      attrs: {
+        jid: creds.me.id,
+        stage: 'companion_hello',
+        should_show_push_notification: 'true',
+      },
+      content: [
+        { tag: 'link_code_pairing_wrapped_companion_ephemeral_pub', attrs: {}, content: wrapped },
+        { tag: 'companion_server_auth_key_pub', attrs: {}, content: creds.noiseKey.public },
+        { tag: 'companion_platform_id', attrs: {}, content: getPlatformId(browser[1]) },
+        { tag: 'companion_platform_display', attrs: {}, content: `${browser[1]} (${browser[0]})` },
+        { tag: 'link_code_pairing_nonce', attrs: {}, content: '0' },
+      ],
+    }],
+  }, 20000);
+  return pairingCode;
+}
+
+// Console-safe failure reason, e.g.
+// companion_hello_iq_failed_(429:_rate-overlimit). Never contains the code.
+export function pairingFailReason(e) {
+  const code = Number(e?.data ?? e?.output?.statusCode ?? e?.statusCode) || null;
+  const text = String(e?.message || e || 'unknown')
+    .replace(/[^\w.-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'unknown';
+  return code ? `companion_hello_iq_failed_(${code}:_${text})` : `companion_hello_iq_failed_(${text})`;
+}
+
+export const PAIRING_CODE_ROTATE_MS = 90000;
+// Backoff ladder after consecutive companion_hello failures; the 6th
+// consecutive failure enters the long cooldown instead.
+export const PAIRING_CODE_BACKOFF_MS = [30000, 60000, 120000, 240000, 300000];
+export const PAIRING_CODE_COOLDOWN_MS = 15 * 60 * 1000;
+
+// Single-flight + backoff state for pairing-code requests. Lives on the
+// agent instance / wa-login session so it survives socket closes and
+// pairing-cycle restarts (a fresh socket must not reset the rate-limit
+// backoff — that is exactly how the limit was sustained before).
+export class PairingCodeGate {
+  constructor() {
+    this.inFlight = false;
+    this.failures = 0;
+    this.nextAttemptAt = 0;
+    this.timer = null;
+  }
+  blockedForMs(now = Date.now()) { return Math.max(0, this.nextAttemptAt - now); }
+  succeed() { this.failures = 0; this.nextAttemptAt = 0; }
+  // Returns { delayMs, cooldown } for the retry schedule.
+  fail(now = Date.now()) {
+    this.failures++;
+    if (this.failures >= 6) {
+      this.nextAttemptAt = now + PAIRING_CODE_COOLDOWN_MS;
+      return { delayMs: PAIRING_CODE_COOLDOWN_MS, cooldown: true };
+    }
+    const delayMs = PAIRING_CODE_BACKOFF_MS[Math.min(this.failures - 1, PAIRING_CODE_BACKOFF_MS.length - 1)];
+    this.nextAttemptAt = now + delayMs;
+    return { delayMs, cooldown: false };
+  }
+  clearTimer() { if (this.timer) { clearTimeout(this.timer); this.timer = null; } }
+  reset() { this.clearTimer(); this.failures = 0; this.nextAttemptAt = 0; }
 }
 
 const LOG_LIMIT = 200;
@@ -120,7 +228,10 @@ export class AgentInstance {
     this.stopped = true;
     this.freshRetries = 0;
     this.reconnectAttempts = 0;
-    this.codeRequested = false;
+    this.codeRequested = false; // mirror of pairingGate.inFlight (harness/legacy reads)
+    this.pairingGate = new PairingCodeGate();
+    this.pairingAuthState = null; // authState of the current socket
+    this.pairingSocketReady = false; // QR seen on current socket, not yet closed
     // WA version rotation (see connect() + the close handler): candidates
     // are [FALLBACK_VERSION, fetched latest]. versionIndex picks the
     // candidate for the next connect(); versionTried holds the versions
@@ -219,6 +330,76 @@ export class AgentInstance {
         this.clog('failed', `reason=reconnect_error detail=${clogReason(e)}`);
       });
     }, ms);
+  }
+
+
+  // Retry timer for pairing-code backoff. Fires when the gate opens; if
+  // the pairing cycle died meanwhile (pairing_failed -> status error),
+  // reconnect so a fresh QR cycle can request the code. Never resurrects
+  // a stopped/logged-out/connected agent.
+  schedulePairingCodeRetry(delayMs) {
+    this.pairingGate.clearTimer();
+    this.pairingGate.timer = setTimeout(() => {
+      this.pairingGate.timer = null;
+      if (this.stopped || this.status === 'connected' || this.status === 'logged_out' || this.status === 'stopped') return;
+      if (this.status === 'error') {
+        this.freshRetries = 0;
+        this.reconnectAttempts = 0;
+        this.status = 'awaiting_pairing';
+        this.scheduleReconnect(0);
+        return;
+      }
+      if (this.sock && this.pairingSocketReady && this.pairingAuthState) {
+        this.maybeRequestPairingCode(this.sock, this.pairingAuthState).catch(() => {});
+      }
+      // Socket mid-cycle-restart: the next QR event re-checks the gate.
+    }, Math.max(0, delayMs));
+    if (this.pairingGate.timer.unref) this.pairingGate.timer.unref();
+  }
+
+  // Request a pairing code ONLY if one is needed (none displayed, or the
+  // displayed acked code is near expiry), the gate is open, and no other
+  // request is in flight. The code reaches the dashboard payload only
+  // after WhatsApp acks companion_hello (requestAckedPairingCode). On
+  // rejection the displayed code is cleared and the gate backs off.
+  async maybeRequestPairingCode(sock, authState) {
+    if (this.stopped || this.sock !== sock || authState.creds.registered) return;
+    if (!this.settings.pairingNumber) return;
+    const gate = this.pairingGate;
+    if (gate.inFlight) return;
+    const blocked = gate.blockedForMs();
+    if (blocked > 0) { this.schedulePairingCodeRetry(blocked); return; }
+    const codeStale = !this.pairingCode || (Date.now() - this.pairingCodeAt >= PAIRING_CODE_ROTATE_MS);
+    if (!codeStale) return;
+    gate.inFlight = true;
+    this.codeRequested = true;
+    try {
+      const code = await requestAckedPairingCode(sock, authState, this.settings.pairingNumber);
+      // Socket died / pairing completed while awaiting the ack: the code
+      // belongs to a dead cycle — never display it.
+      if (this.sock === sock && !authState.creds.registered && !this.stopped) {
+        gate.succeed();
+        this.pairingCode = code;
+        this.pairingCodeAt = Date.now();
+        // Console + dashboard log get the EVENT only — never the value.
+        this.clog('pairing', 'via=code');
+        this.log('Pairing code ready — shown on the dashboard; enter it in WhatsApp > Linked Devices > Link with phone number');
+      }
+    } catch (e) {
+      // Rejected (429 etc.) or socket died mid-request: clear any
+      // displayed code (a new request supersedes it anyway) and back
+      // off instead of hammering companion_hello every QR rotation.
+      this.pairingCode = null;
+      this.pairingCodeAt = 0;
+      const { delayMs, cooldown } = gate.fail();
+      this.clog('pairing', `via=code_failed reason=${pairingFailReason(e)}`);
+      if (cooldown) this.clog('pairing', 'via=code_cooldown');
+      this.log('Pairing code request failed — will retry after a pause (WhatsApp may be rate-limiting pairing)');
+      if (!this.stopped) this.schedulePairingCodeRetry(delayMs);
+    } finally {
+      gate.inFlight = false;
+      this.codeRequested = false;
+    }
   }
 
   learnLid(lidDigits, pnDigits) {
@@ -555,6 +736,8 @@ export class AgentInstance {
     for (const jid of [...this.pending.keys()]) this.cancelPending(jid, 'agent is stopping', true);
     try { this.sock?.ev?.removeAllListeners?.(); this.sock?.end?.(undefined); } catch { /* ignore */ }
     this.sock = null;
+    this.pairingSocketReady = false;
+    this.pairingGate.clearTimer();
     this.status = 'stopped';
     this.pairingCode = null;
     this.pairingCodeAt = 0;
@@ -595,7 +778,8 @@ export class AgentInstance {
     this.pairingCode = null;
     this.pairingCodeAt = 0;
     this.qrDataUrl = null;
-    this.codeRequested = false;
+    this.pairingSocketReady = false;
+    this.pairingGate.clearTimer();
     this.log('Agent disconnected (logout)');
     this.pushActivity('Agent disconnected (logout)');
     this.clog('logout', 'reason=manual');
@@ -607,7 +791,6 @@ export class AgentInstance {
     try { fs.rmSync(this.authDir, { recursive: true, force: true }); } catch { /* ignore */ }
     this.freshRetries = 0;
     this.reconnectAttempts = 0;
-    this.codeRequested = false;
     this.versionTried.clear(); // fresh version-rotation cycle, like the budgets
     this.log('Auth cleared — restarting for fresh pairing');
     this.clog('logout', 'reason=relink_wipe');
@@ -771,6 +954,8 @@ export class AgentInstance {
       syncFullHistory: false,
     });
     this.sock = sock;
+    this.pairingAuthState = authState;
+    this.pairingSocketReady = false;
     sock.ev.on('creds.update', saveCreds);
 
     // One console 'pairing' line per socket, not per QR refresh (WhatsApp
@@ -784,42 +969,13 @@ export class AgentInstance {
         // code ke sath QR bhi dikhata hai, user jo asan lage chun le.
         try { this.qrDataUrl = await QRCode.toDataURL(qr, { margin: 1, width: 264 }); } catch { /* ignore */ }
         // Pairing code SIRF QR event par mango — socket bante hi mangne se
-        // server 401 deta tha (seekha hua sabak). Aur code ko ROTATE bhi
-        // karo: WhatsApp ka pairing code ~60-100s me expire ho jata hai,
-        // jabke socket/QR cycle ~160s chalta hai (QR har ~20s badalta
-        // hai) — pehle code ek hi dafa manga jata tha, is liye dashboard
-        // par mara hua code khara rehta tha aur WhatsApp use reject kar
-        // deta tha (Nouman ki report 2026-12-16). Ab QR rotation par,
-        // code 45s se purana ho to naya code manga jata hai; dashboard
-        // poll use wahin badal deta hai. codeRequested ab sirf in-flight
-        // guard hai, ek-dafa-wala latch nahi.
-        const codeStale = !this.pairingCode || (Date.now() - this.pairingCodeAt >= 45000);
-        if (!this.codeRequested && codeStale && this.settings.pairingNumber) {
-          this.codeRequested = true;
-          try {
-            const code = await sock.requestPairingCode(this.settings.pairingNumber);
-            // Socket is doran band ho chuka ho to ye code bhi mar gaya —
-            // dashboard par kabhi na dikhao.
-            if (this.sock === sock && !authState.creds.registered) {
-              this.pairingCode = code;
-              this.pairingCodeAt = Date.now();
-              // Console gets the EVENT only — never the code value itself.
-              this.clog('pairing', 'via=code');
-              this.log(`PAIRING CODE: ${code} — shown on the dashboard; enter it in WhatsApp > Linked Devices > Link with phone number`);
-            }
-          } catch (e) {
-            this.log('Pairing code request failed:', e.message);
-            // Purana code bhi ab tak mar chuka hai to use saaf kar do —
-            // dashboard mara code dikhane se behtar "Getting your code…"
-            // dikhaye. Agli QR rotation par dobara koshish hogi.
-            if (this.pairingCode && Date.now() - this.pairingCodeAt >= 90000) {
-              this.pairingCode = null;
-              this.pairingCodeAt = 0;
-            }
-          } finally {
-            this.codeRequested = false;
-          }
-        }
+        // server 401 deta tha (seekha hua sabak). Code ACK-GATED hai:
+        // WhatsApp companion_hello ka jawab de tab hi dashboard par
+        // dikhta hai (pehle Baileys fire-and-forget tha — 429 par mara
+        // code dikhta tha aur phone "Couldn't link device" kehta tha).
+        // Rotation sirf expiry ke qareeb (90s), rejection par backoff.
+        this.pairingSocketReady = true;
+        await this.maybeRequestPairingCode(sock, authState);
       }
       if (connection === 'open') {
         opened = true;
@@ -829,6 +985,8 @@ export class AgentInstance {
         this.versionTried.clear();
         this.status = 'connected';
         this.number = digits(sock.user?.id || '');
+        this.pairingSocketReady = false;
+        this.pairingGate.reset();
         this.pairingCode = null;
         this.pairingCodeAt = 0;
         this.qrDataUrl = null;
@@ -851,11 +1009,13 @@ export class AgentInstance {
         // par foran saaf karo (pehle kuch branches — unknown code, terminal
         // pairing_failed — purana code dashboard par chor dete thay, aur
         // QR to kabhi saaf hota hi nahi tha).
+        this.pairingSocketReady = false;
         if (!liveRegistered) {
           this.pairingCode = null;
           this.pairingCodeAt = 0;
           this.qrDataUrl = null;
-          this.codeRequested = false;
+          // pairingGate (backoff/in-flight) jaan-bujh kar reset NAHI
+          // hota — naya socket rate-limit backoff ko bypass na kare.
         }
         const waField = code === 405 ? ` wa=${version.join('.')}` : '';
         // --- WA version rotation: 405 before open ---
@@ -873,7 +1033,6 @@ export class AgentInstance {
           const cycleExhausted = this.versionTried.size >= cands.length;
           if (cands.length > 1) this.versionIndex = (this.versionIndex + 1) % cands.length;
           if (!cycleExhausted) {
-            this.codeRequested = false;
             this.pairingCode = null;
             this.status = liveRegistered ? 'starting' : 'awaiting_pairing';
             this.clog('closed', `code=405${waField} action=${liveRegistered ? 'reconnecting' : 'pairing'}`);
@@ -886,7 +1045,6 @@ export class AgentInstance {
           // WhatsApp har ~2 min baad QR ka cycle band karke naya mangta hai;
           // pehle ye close 'failure' gin kar agent 40s me ERROR ho jata tha.
           if (code === 408 || code === 428 || code === 515 || code === DisconnectReason.connectionLost || code === DisconnectReason.timedOut || code === DisconnectReason.connectionClosed || code === DisconnectReason.restartRequired) {
-            this.codeRequested = false; // naye socket par fresh code ayega
             this.pairingCode = null;
             this.status = 'awaiting_pairing';
             this.clog('closed', `code=${code ?? '?'} action=pairing`);
@@ -897,7 +1055,6 @@ export class AgentInstance {
           if (code === 401 || code === 403 || code === 500 || code === DisconnectReason.loggedOut || code === DisconnectReason.forbidden || code === DisconnectReason.badSession) {
             if (this.freshRetries < 2) {
               this.freshRetries++;
-              this.codeRequested = false;
               this.pairingCode = null;
               try { fs.rmSync(this.authDir, { recursive: true, force: true }); } catch { /* ignore */ }
               this.log('Session was invalid — auth cleared, fresh pairing starting (new code will appear on the dashboard)');
@@ -931,7 +1088,6 @@ export class AgentInstance {
         if (code === DisconnectReason.loggedOut || code === 401) {
           // WhatsApp se logout ho gaya — fresh pairing ki zaroorat hai
           try { fs.rmSync(this.authDir, { recursive: true, force: true }); } catch { /* ignore */ }
-          this.codeRequested = false;
           this.pairingCode = null;
           this.status = 'awaiting_pairing';
           this.clog('closed', `code=${code} action=pairing`);
