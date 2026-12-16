@@ -1806,8 +1806,12 @@ async function waPollStatus() {
   let d;
   try { d = await waApi('/api/auth/wa/status?session=' + encodeURIComponent(waSessionId)); }
   catch { return; /* transient — the next poll retries */ }
-  if (d.pairingCode) renderWaPairCode(d.pairingCode);
-  if (d.qr) $('waPairQr').src = d.qr;
+  // Hamesha render karo — code expire/clear ho to "Getting your code…"
+  // dikhe, mara hua code kabhi screen par na khara rahe; naya code aye
+  // to wahin badal jaye (pehle sirf truthy code render hota tha).
+  renderWaPairCode(d.pairingCode || null);
+  if (d.qr) { $('waPairQr').src = d.qr; $('waPairQrWrap').classList.remove('hidden'); }
+  else { $('waPairQr').removeAttribute('src'); $('waPairQrWrap').classList.add('hidden'); }
   if (d.state === 'connected' && d.token) {
     waSessionId = null;
     stopWaPoll();
@@ -1845,7 +1849,8 @@ async function waStart() {
     $('waPairOk').classList.add('hidden');
     $('waPairWait').classList.remove('hidden');
     renderWaPairCode(d.pairingCode);
-    if (d.qr) $('waPairQr').src = d.qr;
+    if (d.qr) { $('waPairQr').src = d.qr; $('waPairQrWrap').classList.remove('hidden'); }
+    else { $('waPairQr').removeAttribute('src'); $('waPairQrWrap').classList.add('hidden'); }
     waShowStep('pair');
     stopWaPoll();
     waPoll = setInterval(waPollStatus, 3000);
@@ -2038,12 +2043,15 @@ function renderAgent(a) {
     (lastConn ? ' · ' + lastConn : '') +
     ' · Uptime ' + fmtUptime(a.uptimeSeconds);
 
-  const showPairing = a.status === 'awaiting_pairing' && (a.pairingCode || a.qr);
+  // Box awaiting_pairing me hamesha dikhe: code expire/clear ho to
+  // dashes, naya code aye to wahin badal jaye — mara code kabhi na rahe.
+  const showPairing = a.status === 'awaiting_pairing';
   $('pairingBox').classList.toggle('hidden', !showPairing);
   if (showPairing) {
     $('pairingCode').textContent = a.pairingCode || '--------';
     $('qrBox').classList.toggle('hidden', !a.qr);
     if (a.qr && $('qrImg').getAttribute('src') !== a.qr) $('qrImg').src = a.qr;
+    if (!a.qr) $('qrImg').removeAttribute('src');
   }
 
   $('pauseBtn').textContent = a.paused ? 'Resume agent' : 'Pause agent';

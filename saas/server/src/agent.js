@@ -110,6 +110,7 @@ export class AgentInstance {
     this.status = 'stopped'; // stopped|starting|awaiting_pairing|connected|error|logged_out
     this.number = '';
     this.pairingCode = null;
+    this.pairingCodeAt = 0; // jab maujooda code issue hua — rotation ke liye
     this.qrDataUrl = null; // QR image (data URL) — code ke sath dashboard me dikhta hai
     this.paused = false;
     this.counters = { messagesReceived: 0, repliesSent: 0, callsRejected: 0 };
@@ -556,6 +557,8 @@ export class AgentInstance {
     this.sock = null;
     this.status = 'stopped';
     this.pairingCode = null;
+    this.pairingCodeAt = 0;
+    this.qrDataUrl = null;
     this.log('Agent STOPPED');
     this.clog('closed', 'action=stopped');
   }
@@ -590,6 +593,7 @@ export class AgentInstance {
     this.status = 'logged_out';
     this.number = '';
     this.pairingCode = null;
+    this.pairingCodeAt = 0;
     this.qrDataUrl = null;
     this.codeRequested = false;
     this.log('Agent disconnected (logout)');
@@ -780,18 +784,40 @@ export class AgentInstance {
         // code ke sath QR bhi dikhata hai, user jo asan lage chun le.
         try { this.qrDataUrl = await QRCode.toDataURL(qr, { margin: 1, width: 264 }); } catch { /* ignore */ }
         // Pairing code SIRF QR event par mango — socket bante hi mangne se
-        // server 401 deta tha aur code badalta rehta tha (seekha hua sabak).
-        if (!this.codeRequested && this.settings.pairingNumber) {
+        // server 401 deta tha (seekha hua sabak). Aur code ko ROTATE bhi
+        // karo: WhatsApp ka pairing code ~60-100s me expire ho jata hai,
+        // jabke socket/QR cycle ~160s chalta hai (QR har ~20s badalta
+        // hai) — pehle code ek hi dafa manga jata tha, is liye dashboard
+        // par mara hua code khara rehta tha aur WhatsApp use reject kar
+        // deta tha (Nouman ki report 2026-12-16). Ab QR rotation par,
+        // code 45s se purana ho to naya code manga jata hai; dashboard
+        // poll use wahin badal deta hai. codeRequested ab sirf in-flight
+        // guard hai, ek-dafa-wala latch nahi.
+        const codeStale = !this.pairingCode || (Date.now() - this.pairingCodeAt >= 45000);
+        if (!this.codeRequested && codeStale && this.settings.pairingNumber) {
           this.codeRequested = true;
           try {
             const code = await sock.requestPairingCode(this.settings.pairingNumber);
-            this.pairingCode = code;
-            // Console gets the EVENT only — never the code value itself.
-            this.clog('pairing', 'via=code');
-            this.log(`PAIRING CODE: ${code} — shown on the dashboard; enter it in WhatsApp > Linked Devices > Link with phone number`);
+            // Socket is doran band ho chuka ho to ye code bhi mar gaya —
+            // dashboard par kabhi na dikhao.
+            if (this.sock === sock && !authState.creds.registered) {
+              this.pairingCode = code;
+              this.pairingCodeAt = Date.now();
+              // Console gets the EVENT only — never the code value itself.
+              this.clog('pairing', 'via=code');
+              this.log(`PAIRING CODE: ${code} — shown on the dashboard; enter it in WhatsApp > Linked Devices > Link with phone number`);
+            }
           } catch (e) {
-            this.codeRequested = false;
             this.log('Pairing code request failed:', e.message);
+            // Purana code bhi ab tak mar chuka hai to use saaf kar do —
+            // dashboard mara code dikhane se behtar "Getting your code…"
+            // dikhaye. Agli QR rotation par dobara koshish hogi.
+            if (this.pairingCode && Date.now() - this.pairingCodeAt >= 90000) {
+              this.pairingCode = null;
+              this.pairingCodeAt = 0;
+            }
+          } finally {
+            this.codeRequested = false;
           }
         }
       }
@@ -804,6 +830,7 @@ export class AgentInstance {
         this.status = 'connected';
         this.number = digits(sock.user?.id || '');
         this.pairingCode = null;
+        this.pairingCodeAt = 0;
         this.qrDataUrl = null;
         this.freshRetries = 0;
         this.reconnectAttempts = 0;
@@ -820,6 +847,16 @@ export class AgentInstance {
         // Live registered state dekho — closure wala 'registered' pairing ke
         // baad purana ho sakta hai; paired auth ko galti se wipe karna tabahi hai.
         const liveRegistered = !!authState.creds.registered;
+        // Cycle khatm = code + QR dono mar gaye. Har unregistered close
+        // par foran saaf karo (pehle kuch branches — unknown code, terminal
+        // pairing_failed — purana code dashboard par chor dete thay, aur
+        // QR to kabhi saaf hota hi nahi tha).
+        if (!liveRegistered) {
+          this.pairingCode = null;
+          this.pairingCodeAt = 0;
+          this.qrDataUrl = null;
+          this.codeRequested = false;
+        }
         const waField = code === 405 ? ` wa=${version.join('.')}` : '';
         // --- WA version rotation: 405 before open ---
         // WhatsApp rejects some WA client versions with a 405 close

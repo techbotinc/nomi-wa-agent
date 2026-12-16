@@ -664,6 +664,9 @@ function failPending(sess, msg) {
   if (sess.state !== 'waiting') return;
   sess.state = 'error';
   sess.error = msg;
+  sess.pairingCode = null;
+  sess.pairingCodeAt = 0;
+  sess.qr = null;
   if (sess.timer) { clearTimeout(sess.timer); sess.timer = null; }
   closePendingSocket(sess);
   try { fs.rmSync(sess.dir, { recursive: true, force: true }); } catch { /* ignore */ }
@@ -671,6 +674,9 @@ function failPending(sess, msg) {
 function expirePending(sess) {
   if (sess.state !== 'waiting') return;
   sess.state = 'expired';
+  sess.pairingCode = null;
+  sess.pairingCodeAt = 0;
+  sess.qr = null;
   if (sess.timer) { clearTimeout(sess.timer); sess.timer = null; }
   closePendingSocket(sess);
   try { fs.rmSync(sess.dir, { recursive: true, force: true }); } catch { /* ignore */ }
@@ -851,10 +857,25 @@ async function connectPending(sess) {
       const { connection, lastDisconnect, qr } = u;
       if (qr && !authState.creds.registered) {
         try { sess.qr = await QRCode.toDataURL(qr, { margin: 1, width: 264 }); } catch { /* ignore */ }
-        if (!sess.codeRequested) {
+        // Code rotation (agent.js wali hi wajah): pairing code ~60-100s
+        // me expire hota hai, socket/QR cycle ~160s chalta hai. QR
+        // rotation par code 45s se purana ho to naya mango, warna Link
+        // page par mara hua code khara rehta hai.
+        const codeStale = !sess.pairingCode || (Date.now() - (sess.pairingCodeAt || 0) >= 45000);
+        if (!sess.codeRequested && codeStale) {
           sess.codeRequested = true;
-          try { sess.pairingCode = await sock.requestPairingCode(sess.number); }
-          catch { sess.codeRequested = false; }
+          try {
+            const code = await sock.requestPairingCode(sess.number);
+            if (sess.sock === sock && sess.state === 'waiting' && !authState.creds.registered) {
+              sess.pairingCode = code;
+              sess.pairingCodeAt = Date.now();
+            }
+          } catch {
+            if (sess.pairingCode && Date.now() - (sess.pairingCodeAt || 0) >= 90000) {
+              sess.pairingCode = null;
+              sess.pairingCodeAt = 0;
+            }
+          } finally { sess.codeRequested = false; }
         }
         if (sess.onFirstCode) { const f = sess.onFirstCode; sess.onFirstCode = null; f(); }
       }
@@ -878,6 +899,14 @@ async function connectPending(sess) {
         if (sess.state !== 'waiting') return;
         const code = lastDisconnect?.error?.output?.statusCode;
         const liveRegistered = !!authState.creds.registered;
+        // Cycle khatm = code + QR mar gaye; har unregistered close par
+        // saaf karo taake status poll mara code kabhi na bheje.
+        if (!liveRegistered) {
+          sess.pairingCode = null;
+          sess.pairingCodeAt = 0;
+          sess.qr = null;
+          sess.codeRequested = false;
+        }
         if (!liveRegistered) {
           // WA version rotation (405 before open) — identical to
           // AgentInstance: rotate to the next candidate for the next
@@ -947,7 +976,7 @@ function createPending(number, ref) {
   const sess = {
     id, number, ref: ref || null,
     createdAt: Date.now(), expiresAt: Date.now() + WA_PAIR_TTL_MS,
-    state: 'waiting', pairingCode: null, qr: null,
+    state: 'waiting', pairingCode: null, pairingCodeAt: 0, qr: null,
     dir, authDir: path.join(dir, 'auth_info'),
     sock: null, authState: null, codeRequested: false,
     freshRetries: 0, reconnectAttempts: 0, connecting: false,
