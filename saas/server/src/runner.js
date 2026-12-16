@@ -9,10 +9,16 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { setVapidDetails, sendNotification } from 'web-push';
+import makeWASocket, {
+  useMultiFileAuthState,
+  DisconnectReason,
+  fetchLatestBaileysVersion,
+  Browsers,
+} from '@whiskeysockets/baileys';
 import QRCode from 'qrcode';
-import { AgentInstance, parseNumberList, normalizeNumber, pairingFailReason, pairingCodeBackoffMs, PAIRING_CODE_RETRY } from './agent.js';
+import pino from 'pino';
+import { AgentInstance, parseNumberList, normalizeNumber, FALLBACK_VERSION } from './agent.js';
 import { CallEngine } from './callengine.js';
-import { loadZapo, buildWaClient, nodeOk, MIN_NODE_MAJOR } from './zapoclient.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = path.join(HERE, '..', '..', 'web');
@@ -406,20 +412,6 @@ function agentLabel(userId) {
 function startInstance(userId, slot = 1, reason = 'start') {
   const rec = getRec(userId, slot);
   if (!rec) return null;
-  // The agent asks for its pairing code with settings.pairingNumber; a
-  // record missing that field (legacy / partially-written settings)
-  // would sit in pairing state forever without ever requesting a code —
-  // silently, since requestPairingCodeOnce just returns. The account's
-  // proven WhatsApp number is the same value every creation path writes
-  // there (and what promotePending syncs on re-link): backfill from it.
-  if (!rec.settings.pairingNumber) {
-    const u = users.find((x) => x.id === userId);
-    if (u && u.waNumber) {
-      rec.settings.pairingNumber = u.waNumber;
-      if (!rec.settings.ownerNumber) rec.settings.ownerNumber = u.waNumber;
-      saveAgents();
-    }
-  }
   const key = `${userId}:${slot}`;
   let inst = instances.get(key);
   if (inst) return inst;
@@ -457,13 +449,13 @@ function startInstance(userId, slot = 1, reason = 'start') {
     plan.credits = Math.max(0, plan.credits - 1);
     saveUsers();
   };
-  // Call engine (callengine.js): attaches to THIS instance's zapo client
-  // — chat and calls share the one linked device / one pairing. Created
-  // eagerly (not only when call answering is on) so the "Reject calls"
-  // chat setting also works while answering is off. The instance
-  // attaches it to every fresh client it builds (see agent.js connect()).
-  const eng = ensureCallEngine(userId, slot);
-  inst.attachCallEngine(eng);
+  // Call engine (callengine.js): while it is enabled AND connected, this
+  // Baileys device must not reject incoming calls — the engine answers
+  // them after the user's delay. See AgentInstance's call handler.
+  inst.callEngineActive = () => {
+    const eng = callEngines.get(key);
+    return !!eng && eng.isAnswering();
+  };
   instances.set(key, inst);
   if (rec.loggedOut) {
     // Dashboard logout ended this WhatsApp session (auth wiped). Keep
@@ -476,13 +468,20 @@ function startInstance(userId, slot = 1, reason = 'start') {
     return inst;
   }
   inst.start().catch((e) => inst.log('Start error:', e.message));
+  // Call engine follows the agent: if the user left call answering on, its
+  // zapo client comes back at boot too. start() is failure-proof by
+  // design (see callengine.js) — a calls failure can never affect this
+  // messaging instance.
+  if (rec.settings.callsEnabled) {
+    ensureCallEngine(userId, slot).start().catch(() => { /* engine records its own errors */ });
+  }
   return inst;
 }
 
 // ---------- WhatsApp call engines (callengine.js, one per user+slot) ----------
-// The engine owns NO session: it attaches to the agent instance's single
-// zapo client (one linked device for chat + calls). The call log is
-// <agentDir>/calls-log.json, newest first, capped at 100 entries.
+// The zapo session lives in <agentDir>/calls/ (state.sqlite) so it rides
+// the same persistent DATA_DIR volume as the Baileys auth; the call log
+// is <agentDir>/calls-log.json, newest first, capped at 100 entries.
 const callEngines = new Map(); // `${userId}:${slot}` -> CallEngine
 function callLogPath(userId, slot) {
   return path.join(userAgentDir(userId, slot), 'calls-log.json');
@@ -530,32 +529,12 @@ function ensureCallEngine(userId, slot = 1) {
     userId,
     slot,
     label: agentLabel(userId),
+    dir: path.join(userAgentDir(userId, slot), 'calls'),
     settings: liveSettings,
     aiCfg: liveCfg,
     ownerName: () => {
       const u = users.find((x) => x.id === userId);
       return (u && u.name) || '';
-    },
-    isConnected: () => {
-      const inst = instances.get(key);
-      return !!inst && inst.status === 'connected';
-    },
-    agentNumber: () => {
-      const inst = instances.get(key);
-      return inst ? inst.number : '';
-    },
-    rejectCalls: () => {
-      const inst = instances.get(key);
-      if (inst) return !!inst.settings.rejectCalls;
-      const rec = getRec(userId, slot);
-      return !!(rec && rec.settings.rejectCalls);
-    },
-    onRejected: (callerDigits) => {
-      const inst = instances.get(key);
-      if (!inst) return;
-      inst.counters.callsRejected++;
-      inst.bumpDaily('calls');
-      inst.pushActivity(`Call rejected from ${callerDigits || 'unknown'}`);
     },
     log: (line) => {
       const inst = instances.get(key);
@@ -579,7 +558,7 @@ function callsStatus(userId, slot = 1) {
     pairingCode: null,
     number: '',
     lastError: null,
-    nodeOk: nodeOk(),
+    nodeOk: parseInt(String(process.versions.node || '0').split('.')[0], 10) >= 24,
   };
   return {
     ...base,
@@ -589,16 +568,17 @@ function callsStatus(userId, slot = 1) {
     recentCalls: readCallLog(userId, slot).slice(0, 10),
   };
 }
-// The engine has no client of its own: it attaches to the agent
-// instance's shared zapo client. "Sync" after a settings/restart/repair
-// change = make sure the engine exists and is attached to the instance's
-// current client (attach is idempotent; the agent also attaches the
-// engine itself whenever it builds a fresh client).
+// After any settings change that flips callsEnabled, start/stop the
+// engine to match. Fire-and-forget: engine errors stay inside the engine.
 function syncCallEngine(userId, slot = 1) {
+  const rec = getRec(userId, slot);
   const key = `${userId}:${slot}`;
-  const eng = ensureCallEngine(userId, slot);
-  const inst = instances.get(key);
-  if (inst) inst.attachCallEngine(eng);
+  const eng = callEngines.get(key);
+  if (rec && rec.settings.callsEnabled) {
+    ensureCallEngine(userId, slot).start().catch(() => { /* recorded in engine */ });
+  } else if (eng) {
+    eng.stop().catch(() => { /* best effort */ });
+  }
 }
 function defaultSettingsSerialize(rec) {
   return {
@@ -667,35 +647,32 @@ function usageFromDisk(userId, slot) {
 const WA_PAIR_TTL_MS = 10 * 60 * 1000;
 // Known-good WA client version — first candidate for pending pairing
 // connections; the fetched latest is only the second candidate (see
-// (zapo's recoverFromClientTooOld handles WA version rejections inside
-// the client — there is no version rotation here anymore.)
+// connectPending's 405 rotation, identical to AgentInstance).
+const WA_FALLBACK_VERSION = [2, 3000, 1056491763];
 const PENDING_DIR = path.join(DATA_DIR, 'pending');
 const waPending = new Map(); // id -> pairing session
+const waLogger = pino({ level: 'silent' });
 const digitsOf = (jid = '') => String(jid).split('@')[0].split(':')[0].replace(/\D/g, '');
 const waStartByNumber = new Map();
 const waStartByIp = new Map();
 
-async function closePendingClient(sess) {
-  const client = sess.client;
-  sess.client = null;
-  sess.wiredClient = null;
-  if (client) { try { await client.disconnect(); } catch { /* ignore */ } }
+function closePendingSocket(sess) {
+  try { sess.sock?.ev?.removeAllListeners?.(); sess.sock?.end?.(undefined); } catch { /* ignore */ }
+  sess.sock = null;
 }
 function failPending(sess, msg) {
   if (sess.state !== 'waiting') return;
   sess.state = 'error';
   sess.error = msg;
   if (sess.timer) { clearTimeout(sess.timer); sess.timer = null; }
-  if (sess.codeRetryTimer) { clearTimeout(sess.codeRetryTimer); sess.codeRetryTimer = null; }
-  void closePendingClient(sess);
+  closePendingSocket(sess);
   try { fs.rmSync(sess.dir, { recursive: true, force: true }); } catch { /* ignore */ }
 }
 function expirePending(sess) {
   if (sess.state !== 'waiting') return;
   sess.state = 'expired';
   if (sess.timer) { clearTimeout(sess.timer); sess.timer = null; }
-  if (sess.codeRetryTimer) { clearTimeout(sess.codeRetryTimer); sess.codeRetryTimer = null; }
-  void closePendingClient(sess);
+  closePendingSocket(sess);
   try { fs.rmSync(sess.dir, { recursive: true, force: true }); } catch { /* ignore */ }
 }
 function defaultAgentSettings(number) {
@@ -738,7 +715,6 @@ function defaultAgentSettings(number) {
 //            token.
 async function promotePending(sess) {
   sess.state = 'connecting'; // status endpoint reports this as 'waiting'
-  if (sess.codeRetryTimer) { clearTimeout(sess.codeRetryTimer); sess.codeRetryTimer = null; }
   const number = sess.number;
   try {
     let user = findUserByWa(number);
@@ -755,14 +731,13 @@ async function promotePending(sess) {
         sess.state = 'connected';
         // Background cleanup of the temporary link: logout removes the
         // linked device from the phone; then the temp auth dir goes.
-        // The session is already 'connected', so the pairing client's
+        // The session is already 'connected', so the pairing socket's
         // own close handler ignores anything the logout triggers.
-        const tmpClient = sess.client;
-        sess.client = null;
-        sess.wiredClient = null;
+        const tmpSock = sess.sock;
+        sess.sock = null;
         (async () => {
-          try { if (tmpClient) await tmpClient.logout(); } catch { /* ignore */ }
-          try { if (tmpClient) await tmpClient.disconnect(); } catch { /* ignore */ }
+          try { if (tmpSock && typeof tmpSock.logout === 'function') await tmpSock.logout(); } catch { /* ignore */ }
+          try { tmpSock?.ev?.removeAllListeners?.(); tmpSock?.end?.(undefined); } catch { /* ignore */ }
           try { fs.rmSync(sess.dir, { recursive: true, force: true }); } catch { /* ignore */ }
         })();
         return;
@@ -792,13 +767,11 @@ async function promotePending(sess) {
     const existing = instances.get(ikey);
     if (existing) { await existing.stop(); instances.delete(ikey); }
 
-    // Promote the pending zapo store over the user's agent auth dir.
-    // The pending client is disconnected FIRST so its sqlite store is
-    // fully flushed before the directory moves.
+    // Promote the pending auth dir over the user's agent auth dir.
     const userDir = userAgentDir(user.id, 1);
-    const targetAuth = path.join(userDir, 'wa_auth');
+    const targetAuth = path.join(userDir, 'auth_info');
     fs.mkdirSync(userDir, { recursive: true });
-    await closePendingClient(sess);
+    closePendingSocket(sess);
     try { fs.rmSync(targetAuth, { recursive: true, force: true }); } catch { /* ignore */ }
     if (fs.existsSync(sess.authDir)) {
       try { fs.renameSync(sess.authDir, targetAuth); }
@@ -833,193 +806,105 @@ async function promotePending(sess) {
   } catch (e) {
     sess.state = 'error';
     sess.error = 'Something went wrong while finishing your login. Please try again.';
-    void closePendingClient(sess);
+    closePendingSocket(sess);
     try { fs.rmSync(sess.dir, { recursive: true, force: true }); } catch { /* ignore */ }
   }
 }
-// One pending pairing connection (zapo-js — the same client stack as the
-// agent). Same discipline as AgentInstance: the pairing code is requested
-// only on the auth_qr event, and transient closes never kill the session
-// — WhatsApp cycles QRs every couple of minutes while the user reads the
-// steps. zapo has no auto-reconnect, so the close handler re-calls
-// connectPending (which re-invokes client.connect() on the same client,
-// or builds a fresh one after a store wipe).
-// Same discipline as the agent flow (see AgentInstance
-// .requestPairingCodeOnce): SINGLE-FLIGHT requests, an exponential
-// backoff gate every trigger respects (30s → 60s → 120s → 240s → 300s
-// cap), and a 15-minute cooldown after 6 consecutive failures — a
-// rejected request (e.g. WhatsApp's 429 rate-overlimit on the companion
-// hello) must never be re-asked by the next auth_qr rotation a second
-// later, which is exactly how stacked attempts kept the production
-// rate limit alive on 2026-12-07. Failures are logged to the console
-// WITH their reason: a pending login has no dashboard log of its own,
-// so a silent catch left the operator blind. (The session's 10-minute
-// TTL usually expires before the ladder runs out — the ladder's job
-// here is to stop the hammering, not to outlive the session.)
-function notePendingCodeSuccess(sess) {
-  sess.codeFailures = 0;
-  sess.codeNextAttemptAt = 0;
-  sess.codeCooldownUntil = 0;
-  if (sess.codeRetryTimer) { clearTimeout(sess.codeRetryTimer); sess.codeRetryTimer = null; }
-}
-function notePendingCodeFailure(sess, client) {
-  sess.codeRequested = false;
-  sess.codeFailures++;
-  if (sess.codeFailures >= PAIRING_CODE_RETRY.maxFailures) {
-    sess.codeFailures = 0;
-    sess.codeCooldownUntil = Date.now() + PAIRING_CODE_RETRY.cooldownMs;
-    sess.codeNextAttemptAt = sess.codeCooldownUntil;
-    console.log(`[wa-login] number=${sess.number} event=pairing via=code_cooldown`);
-  } else {
-    sess.codeNextAttemptAt = Date.now() + pairingCodeBackoffMs(sess.codeFailures);
-  }
-  schedulePendingCodeRetry(sess, client);
-}
-// A close invalidates any in-flight request (its late settlement must
-// not run the bookkeeping); backoff/cooldown survive — the rate limit
-// is per number, not per socket.
-function invalidatePendingCodeAttempt(sess) {
-  sess.codeAttemptSeq++;
-  sess.codeInFlight = false;
-  sess.codeRequested = false;
-  sess.codeNextAttemptAt = 0;
-}
-function schedulePendingCodeRetry(sess, client) {
-  if (sess.codeRetryTimer) { clearTimeout(sess.codeRetryTimer); sess.codeRetryTimer = null; }
-  const gate = Math.max(sess.codeCooldownUntil || 0, sess.codeNextAttemptAt || 0);
-  const delay = Math.max(0, gate - Date.now());
-  sess.codeRetryTimer = setTimeout(() => {
-    sess.codeRetryTimer = null;
-    if (sess.state !== 'waiting' || sess.client !== client || sess.clientStale) return;
-    requestPendingCode(sess, client);
-  }, delay);
-  if (sess.codeRetryTimer.unref) sess.codeRetryTimer.unref();
-}
-function requestPendingCode(sess, client) {
-  if (sess.codeRequested || sess.codeInFlight || sess.pairingCode) return;
-  if (sess.state !== 'waiting' || sess.client !== client) return;
-  if (Date.now() < (sess.codeCooldownUntil || 0) || Date.now() < (sess.codeNextAttemptAt || 0)) {
-    schedulePendingCodeRetry(sess, client);
-    return;
-  }
-  sess.codeRequested = true;
-  sess.codeInFlight = true;
-  const seq = ++sess.codeAttemptSeq;
-  if (!sess.codeTargetLogged) {
-    sess.codeTargetLogged = true;
-    console.log(`[wa-login] number=${sess.number} event=pairing via=code_target number=${sess.number}`);
-  }
-  client.auth.requestPairingCode(sess.number)
-    .then((code) => {
-      if (seq !== sess.codeAttemptSeq) return; // superseded while in flight
-      sess.codeInFlight = false;
-      if (sess.state !== 'waiting') return;
-      if (code) {
-        if (!sess.pairingCode) {
-          sess.pairingCode = code;
-          if (sess.onFirstCode) { const f = sess.onFirstCode; sess.onFirstCode = null; f(); }
-        }
-        notePendingCodeSuccess(sess);
-      } else if (!sess.pairingCode) {
-        console.log(`[wa-login] number=${sess.number} event=pairing via=code_failed reason=no_code_returned`);
-        notePendingCodeFailure(sess, client);
-      }
-    })
-    .catch((e) => {
-      if (seq !== sess.codeAttemptSeq) return; // superseded while in flight
-      sess.codeInFlight = false;
-      sess.codeRequested = false;
-      // Reason on the console (status only — a rejection means no code
-      // was issued, and code values are never logged).
-      console.log(`[wa-login] number=${sess.number} event=pairing via=code_failed reason=${pairingFailReason(e)}`);
-      if (sess.state === 'waiting') notePendingCodeFailure(sess, client);
-    });
-}
+// One pending pairing connection. Same connect discipline as AgentInstance:
+// pairing code requested only on the QR event, version fallback, and
+// transient closes (408/428/515…) never kill the session — WhatsApp cycles
+// QRs every couple of minutes while the user reads the steps.
 async function connectPending(sess) {
   if (sess.state !== 'waiting' || sess.connecting) return;
   sess.connecting = true;
   try {
-    // Node>=24 guard BEFORE any zapo/store code loads (better-sqlite3
-    // segfaults on Node 20 — see zapoclient.js).
-    if (!nodeOk()) {
-      failPending(sess, `The server runtime cannot start WhatsApp pairing right now. Please try again later.`);
-      return;
+    fs.mkdirSync(sess.authDir, { recursive: true });
+    const { state: authState, saveCreds } = await useMultiFileAuthState(sess.authDir);
+    sess.authState = authState;
+    // WA version candidates — identical rotation to AgentInstance:
+    // fallback FIRST, fetched latest second. A 405 close before open
+    // rotates to the next candidate (see the close handler); the
+    // fetched version on its own is not safe to rely on.
+    if (!sess.fetchedVersion) {
+      try {
+        const v = await fetchLatestBaileysVersion();
+        if (Array.isArray(v?.version) && v.version.length === 3) sess.fetchedVersion = v.version;
+      } catch { /* fallback only this time */ }
     }
-    const z = await loadZapo();
-    if (sess.state !== 'waiting') return;
-    // A store wipe (invalid session) or a logout makes the old client
-    // unusable — build a fresh one on the (new) store dir.
-    if (sess.client && sess.clientStale) {
-      const old = sess.client;
-      sess.client = null;
-      sess.wiredClient = null;
-      try { await old.disconnect(); } catch { /* ignore */ }
-    }
-    if (!sess.client) {
-      fs.mkdirSync(sess.authDir, { recursive: true });
-      sess.client = buildWaClient(z, { dir: sess.authDir, sessionId: 'nomi-login' });
-      sess.clientStale = false;
-      // Light reset for the fresh client (backoff/cooldown survive —
-      // they are per number, not per client).
-      sess.codeRequested = false;
-      sess.codeInFlight = false;
-      sess.codeAttemptSeq++;
-      sess.codeTargetLogged = false;
-    }
-    const client = sess.client;
-    // Handlers are wired ONCE per client object — connectPending runs
-    // again for every reconnect, and wiring twice would double-fire.
-    if (sess.wiredClient !== client) {
-      sess.wiredClient = client;
-      client.on('auth_qr', async ({ qr }) => {
-        if (sess.state !== 'waiting') return;
+    const candidates = [WA_FALLBACK_VERSION];
+    if (Array.isArray(sess.fetchedVersion) && sess.fetchedVersion.join('.') !== WA_FALLBACK_VERSION.join('.')) candidates.push(sess.fetchedVersion);
+    if (sess.versionIndex >= candidates.length) sess.versionIndex = 0;
+    const version = candidates[sess.versionIndex];
+    sess.versionTried.add(version.join('.'));
+    let opened = false; // THIS socket only — 405 rotation counts pre-open closes only
+    const sock = makeWASocket({
+      version,
+      auth: authState,
+      logger: waLogger,
+      browser: Browsers.ubuntu('Chrome'),
+      printQRInTerminal: false,
+      syncFullHistory: false,
+    });
+    sess.sock = sock;
+    sock.ev.on('creds.update', saveCreds);
+    sock.ev.on('connection.update', async (u) => {
+      const { connection, lastDisconnect, qr } = u;
+      if (qr && !authState.creds.registered) {
         try { sess.qr = await QRCode.toDataURL(qr, { margin: 1, width: 264 }); } catch { /* ignore */ }
-        requestPendingCode(sess, client);
-      });
-      client.on('auth_pairing_code', ({ code }) => {
-        if (sess.state !== 'waiting' || !code) return;
-        sess.pairingCode = code;
+        if (!sess.codeRequested) {
+          sess.codeRequested = true;
+          try { sess.pairingCode = await sock.requestPairingCode(sess.number); }
+          catch { sess.codeRequested = false; }
+        }
         if (sess.onFirstCode) { const f = sess.onFirstCode; sess.onFirstCode = null; f(); }
-        notePendingCodeSuccess(sess);
-      });
-      client.on('auth_pairing_required', ({ forceManual }) => {
-        if (sess.state !== 'waiting' || !forceManual) return;
-        invalidatePendingCodeAttempt(sess);
-        sess.pairingCode = null;
-        requestPendingCode(sess, client);
-      });
-      client.on('connection', async (ev) => {
-        if (ev.status === 'open') {
-          if (sess.state !== 'waiting') return;
-          let creds = null;
-          try { creds = client.auth.getCurrentCredentials(); } catch { /* ignore */ }
-          const connected = digitsOf(creds?.meJid || '');
-          // The linked number MUST be the number the user asked for —
-          // anything else means the code was used on a different account.
-          if (connected !== sess.number && normalizeNumber(connected) !== sess.number) {
-            failPending(sess, 'The WhatsApp number that connected does not match the number you entered. Please start again and link the same number.');
+      }
+      if (connection === 'open') {
+        opened = true;
+        sess.versionTried.clear(); // cycle reset — this version works
+        if (sess.state !== 'waiting') return;
+        const meId = (authState.creds.me && authState.creds.me.id) || sock.user?.id || '';
+        const connected = digitsOf(meId);
+        // The linked number MUST be the number the user asked for —
+        // anything else means the code was used on a different account.
+        if (connected !== sess.number && normalizeNumber(connected) !== sess.number) {
+          failPending(sess, 'The WhatsApp number that connected does not match the number you entered. Please start again and link the same number.');
+          return;
+        }
+        sess.pushName = (authState.creds.me && authState.creds.me.name) || sock.user?.name || '';
+        await promotePending(sess);
+        return;
+      }
+      if (connection === 'close') {
+        if (sess.state !== 'waiting') return;
+        const code = lastDisconnect?.error?.output?.statusCode;
+        const liveRegistered = !!authState.creds.registered;
+        if (!liveRegistered) {
+          // WA version rotation (405 before open) — identical to
+          // AgentInstance: rotate to the next candidate for the next
+          // attempt; while an untried candidate remains in this cycle
+          // the close is FREE and does not consume the pairing retry
+          // budget below. Once every candidate has been tried since
+          // the last open, the normal budget rules apply.
+          if (code === 405 && !opened) {
+            const cycleExhausted = sess.versionTried.size >= candidates.length;
+            if (candidates.length > 1) sess.versionIndex = (sess.versionIndex + 1) % candidates.length;
+            if (!cycleExhausted) {
+              sess.codeRequested = false; // fresh code on the new socket
+              sess.pairingCode = null;
+              setTimeout(() => connectPending(sess).catch(() => {}), 1500);
+              return;
+            }
+          }
+          if (code === 408 || code === 428 || code === 515 || code === DisconnectReason.connectionLost || code === DisconnectReason.timedOut || code === DisconnectReason.connectionClosed || code === DisconnectReason.restartRequired) {
+            sess.codeRequested = false; // fresh code on the new socket
+            sess.pairingCode = null;
+            setTimeout(() => connectPending(sess).catch(() => {}), 1500);
             return;
           }
-          sess.pushName = creds?.pushName || creds?.meDisplayName || '';
-          await promotePending(sess);
-          return;
-        }
-        // ---- close ----
-        if (sess.state !== 'waiting') return;
-        const code = typeof ev.code === 'number' ? ev.code : null;
-        if (ev.isLogout) {
-          failPending(sess, 'This WhatsApp session was logged out. Please try again.');
-          return;
-        }
-        let registered = false;
-        try { registered = !!client.auth.getState(false)?.registered; } catch { /* ignore */ }
-        if (!registered) {
-          // --- Asal kharab session (401/403/500): store saaf karke chand fresh koshishen ---
-          if (code === 401 || code === 403 || code === 500) {
+          if (code === 401 || code === 403 || code === 500 || code === DisconnectReason.loggedOut || code === DisconnectReason.forbidden || code === DisconnectReason.badSession) {
             if (sess.freshRetries < 2) {
               sess.freshRetries++;
-              sess.clientStale = true;
-              invalidatePendingCodeAttempt(sess);
+              sess.codeRequested = false;
               sess.pairingCode = null;
               try { fs.rmSync(sess.authDir, { recursive: true, force: true }); } catch { /* ignore */ }
               setTimeout(() => connectPending(sess).catch(() => {}), 2000);
@@ -1028,28 +913,23 @@ async function connectPending(sess) {
             }
             return;
           }
-          // --- Pairing ka intezar: QR-cycle closes nakami NAHI hoti ---
-          invalidatePendingCodeAttempt(sess); // naye connect par fresh code ayega
-          sess.pairingCode = null;
-          setTimeout(() => connectPending(sess).catch(() => {}), 1500);
+          sess.reconnectAttempts++;
+          if (sess.reconnectAttempts <= 5) setTimeout(() => connectPending(sess).catch(() => {}), Math.min(2000 * sess.reconnectAttempts, 10000));
+          else failPending(sess, 'Pairing got stuck. Please try again.');
           return;
         }
-        // Registered but closed before open completed: right after a
-        // successful pairing WhatsApp closes once (restart) — reconnect
-        // and let the open event complete the login, within a budget.
-        sess.reconnectAttempts++;
-        if (sess.reconnectAttempts <= 5) setTimeout(() => connectPending(sess).catch(() => {}), 1500);
-        else failPending(sess, 'Pairing got stuck. Please try again.');
-      });
-    }
-    // Fire-and-forget: the outcome arrives via the 'connection' event. A
-    // rejected promise means the attempt died before any close event —
-    // spend it against the same retry budget.
-    client.connect().catch(() => {
-      if (sess.state !== 'waiting') return;
-      sess.reconnectAttempts++;
-      if (sess.reconnectAttempts <= 5) setTimeout(() => connectPending(sess).catch(() => {}), 2000);
-      else failPending(sess, 'Could not start the WhatsApp connection. Please try again.');
+        // Registered but closed before open: right after a successful
+        // pairing WhatsApp closes once with restartRequired — reconnect
+        // and the open event completes the login.
+        if (code === DisconnectReason.loggedOut || code === 401) {
+          failPending(sess, 'This WhatsApp session was logged out. Please try again.');
+          return;
+        }
+        // A 405 here is the version rejection again — rotate so the
+        // next attempt uses the other candidate (same rule as above).
+        if (code === 405 && !opened && candidates.length > 1) sess.versionIndex = (sess.versionIndex + 1) % candidates.length;
+        setTimeout(() => connectPending(sess).catch(() => {}), 1500);
+      }
     });
   } catch (e) {
     sess.reconnectAttempts++;
@@ -1059,7 +939,6 @@ async function connectPending(sess) {
     sess.connecting = false;
   }
 }
-
 function createPending(number, ref) {
   // One live pairing session per number — a fresh start supersedes it.
   for (const s of waPending.values()) if (s.number === number && s.state === 'waiting') expirePending(s);
@@ -1069,10 +948,10 @@ function createPending(number, ref) {
     id, number, ref: ref || null,
     createdAt: Date.now(), expiresAt: Date.now() + WA_PAIR_TTL_MS,
     state: 'waiting', pairingCode: null, qr: null,
-    dir, authDir: path.join(dir, 'wa_auth'),
-    client: null, wiredClient: null, clientStale: false, codeRequested: false, codeRetryTimer: null,
-    codeInFlight: false, codeAttemptSeq: 0, codeFailures: 0, codeNextAttemptAt: 0, codeCooldownUntil: 0, codeTargetLogged: false,
+    dir, authDir: path.join(dir, 'auth_info'),
+    sock: null, authState: null, codeRequested: false,
     freshRetries: 0, reconnectAttempts: 0, connecting: false,
+    fetchedVersion: null, versionIndex: 0, versionTried: new Set(),
     pushName: '', userId: null, token: null, userPublic: null, error: null,
     timer: null, onFirstCode: null,
   };
@@ -1236,17 +1115,13 @@ const server = http.createServer(async (req, res) => {
           if (!rec) continue;
           const inst = instances.get(`${user.id}:${slot}`);
           if (inst) await inst.logoutWhatsApp();
-          else { try { fs.rmSync(path.join(userAgentDir(user.id, slot), 'wa_auth'), { recursive: true, force: true }); } catch { /* ignore */ } }
-          // Chat and calls share the agent's ONE zapo session, so the
-          // logout above ends both. The engine just detaches; legacy
-          // pre-Option-B session dirs (Baileys auth_info, the separate
-          // calls store) are wiped for hygiene. Settings, credits and
-          // history (incl. calls-log.json) stay.
+          else { try { fs.rmSync(path.join(userAgentDir(user.id, slot), 'auth_info'), { recursive: true, force: true }); } catch { /* ignore */ } }
+          // The call engine is a WhatsApp linked device too — the logout
+          // rule ends it as well (best-effort server logout + auth wipe).
+          // Settings, credits and history (incl. calls-log.json) stay.
           const eng = callEngines.get(`${user.id}:${slot}`);
-          if (eng) { eng.detach(); callEngines.delete(`${user.id}:${slot}`); }
-          for (const legacy of ['auth_info', 'calls']) {
-            try { fs.rmSync(path.join(userAgentDir(user.id, slot), legacy), { recursive: true, force: true }); } catch { /* ignore */ }
-          }
+          if (eng) { await eng.logoutAndWipe(); callEngines.delete(`${user.id}:${slot}`); }
+          else { try { fs.rmSync(path.join(userAgentDir(user.id, slot), 'calls'), { recursive: true, force: true }); } catch { /* ignore */ } }
           rec.loggedOut = true;
         }
         saveUsers();
@@ -1431,7 +1306,7 @@ const server = http.createServer(async (req, res) => {
           system: {
             serverUptimeSeconds: Math.floor(process.uptime()),
             agentsConnected: agentsLive, agentsTotal: totalAgents,
-            waVersionInUse: waVersionInUse || 'zapo-js',
+            waVersionInUse: waVersionInUse || FALLBACK_VERSION.join('.'),
           },
           announcements,
         });
@@ -1614,11 +1489,16 @@ const server = http.createServer(async (req, res) => {
         syncCallEngine(uid, slot);
         return sendJson(res, 200, { agent: serializeAgent(uid, slot) });
       }
-      // ----- WhatsApp Calls (callengine.js, on the agent's shared client) -----
-      // There is no calls pairing endpoint anymore: calls run on the
-      // agent's single zapo session (Option B). Enable/disable below just
-      // flips the setting.
+      // ----- WhatsApp Calls (experimental, callengine.js) -----
       if (p === '/api/me/agent/calls' && req.method === 'GET') {
+        return sendJson(res, 200, { calls: callsStatus(uid, slot) });
+      }
+      if (p === '/api/me/agent/calls/pair' && req.method === 'POST') {
+        // Ask WhatsApp for a pairing code for the call device. The code
+        // arrives asynchronously on the engine and is read back through
+        // the status payload (the dashboard polls it every few seconds).
+        const eng = ensureCallEngine(uid, slot);
+        await eng.requestPairing();
         return sendJson(res, 200, { calls: callsStatus(uid, slot) });
       }
       if ((p === '/api/me/agent/calls/enable' || p === '/api/me/agent/calls/disable') && req.method === 'POST') {
